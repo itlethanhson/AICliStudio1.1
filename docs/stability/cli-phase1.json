@@ -1,0 +1,77 @@
+{
+  "node": "v24.22.3",
+  "platform": "win32",
+  "release": "10.0.19045",
+  "osc7501": {
+    "codex": false,
+    "agy": true,
+    "claude": true
+  },
+  "versions": {
+    "codex": "codex-cli 0.180.0",
+    "agy": "agy 1.6.4",
+    "claude": "2.1.358 (Claude Code)"
+  },
+  "entryBytes": 276277,
+  "refreshMs": {
+    "samples": [
+      168,
+      129,
+      123,
+      133,
+      124,
+      130,
+      125
+    ],
+    "median": 129,
+    "max": 168
+  },
+  "cachedMs": {
+    "samples": [
+      4,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1
+    ],
+    "median": 1,
+    "max": 4
+  },
+  "firstOutputMs": {
+    "codex": {
+      "samples": [
+        136,
+        121,
+        114,
+        117,
+        114
+      ],
+      "median": 117,
+      "max": 136
+    },
+    "agy": {
+      "samples": [
+        323,
+        242,
+        265,
+        271,
+        247
+      ],
+      "median": 265,
+      "max": 323
+    },
+    "claude": {
+      "samples": [
+        225,
+        206,
+        201,
+        191,
+        189
+      ],
+      "median": 201,
+      "max": 225
+    }
+  }
+}

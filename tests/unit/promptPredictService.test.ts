@@ -12,6 +12,49 @@ describe('promptPredictService', () => {
     clearPredictCache();
   });
 
+  it('shares identical requests but keeps workspaces and cancelled consumers independent', async () => {
+    const options = { prefixText: 'Hãy tối ưu phần xử lý', workspacePath: 'repo-a' };
+    const first = new AbortController();
+    const signals: AbortSignal[] = [];
+    const deps = {
+      resolveAgyExe: () => 'fake',
+      listModels: async () => [],
+      runAgyPrint: async ({ signal }: { signal?: AbortSignal }) => {
+        signals.push(signal!);
+        return 'trong server.';
+      },
+    };
+    const a = predictPromptContinuation({ ...options, signal: first.signal }, deps);
+    const b = predictPromptContinuation(options, deps);
+    const c = predictPromptContinuation({ ...options, workspacePath: 'repo-b' }, deps);
+    first.abort();
+    expect((await a).error).toBe('ABORTED');
+    expect((await b).suggestion).toBe('trong server.');
+    expect((await c).suggestion).toBe('trong server.');
+    expect(signals).toHaveLength(2);
+    expect(signals.every(s => !s.aborted)).toBe(true);
+  });
+
+  it('cancels the provider when the last consumer leaves and skips fallback', async () => {
+    const controller = new AbortController();
+    let stopped = false;
+    let fallback = false;
+    const result = await predictPromptContinuation({
+      prefixText: 'Hãy tìm lỗi khi khởi động', signal: controller.signal,
+    }, {
+      resolveAgyExe: () => 'fake',
+      listModels: async () => [],
+      runAgyPrint: ({ signal }) => new Promise((_, reject) => {
+        signal!.addEventListener('abort', () => { stopped = true; reject(new Error('cancelled')); });
+        controller.abort();
+      }),
+      resolveFallbackProfile: () => { fallback = true; return null; },
+    });
+    expect(result.error).toBe('ABORTED');
+    expect(stopped).toBe(true);
+    expect(fallback).toBe(false);
+  });
+
   it('prefers lightweight Agy Gemini models over orchestrator or non-gemini models', () => {
     const picked = selectPreferredAgyGeminiModel([
       { id: 'claude-sonnet-5-5-medium', label: 'Claude Sonnet 5.5 (Medium)' },

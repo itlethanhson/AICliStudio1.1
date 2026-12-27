@@ -980,7 +980,7 @@ export async function getGitWorkingTree(
   }
 
   const [statusOut, opState] = await Promise.all([
-    runGit(root, ['status', '--porcelain', '-uall'], 5000).catch(() => ''),
+    runGit(root, ['-c', 'core.quotePath=false', 'status', '--porcelain', '-uall'], 5000).catch(() => ''),
     detectGitOpState(root),
   ]);
 

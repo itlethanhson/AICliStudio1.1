@@ -1,3 +1,4 @@
+import { reviewMarker } from '../features/review/reviewDraft';
 import { activityLabel, type TerminalActivity } from '../terminal/terminalActivity';
 import { PermissionButtons } from './PermissionButtons';
 import type { PromptSender, QuickSender, ActiveMenu } from '../terminal/terminalSend';
@@ -26,7 +27,8 @@ interface SmartPromptComposerProps {
   quickNotice?: string;
   onSendRawToTerminal?: QuickSender;
   onGrabTerminalError?: () => string;
-  externalDraftInjection?: { id: number; text: string } | null;
+  externalDraftInjection?: { id: number; text: string; sensitive?: boolean } | null;
+  onDraftInserted?: (id: number) => void;
   activity: TerminalActivity;
   menu?: ActiveMenu | null;
   onRequestUndo: (status: CheckpointStatus | null) => void;
@@ -418,6 +420,7 @@ export function SmartPromptComposer({
   onSendRawToTerminal,
   onGrabTerminalError,
   externalDraftInjection,
+  onDraftInserted,
   activity,
   menu,
   onRequestUndo,
@@ -496,6 +499,8 @@ export function SmartPromptComposer({
   });
   const [showQuickBarConfig, setShowQuickBarConfig] = useState(false);
   const quickBarConfigRef = useRef<HTMLDivElement | null>(null);
+  // Only user edits at the end of the prompt can trigger a paid completion.
+  const [predictInput, setPredictInput] = useState('');
   const [predictSuggestion, setPredictSuggestion] = useState('');
   const [isPredicting, setIsPredicting] = useState(false);
   const predictAbortRef = useRef<AbortController | null>(null);
@@ -551,7 +556,8 @@ export function SmartPromptComposer({
     document.addEventListener('mousedown', onDocDown);
     return () => document.removeEventListener('mousedown', onDocDown);
   }, [showQuickBarConfig]);
-  const [promptQueue, setPromptQueue] = useState<Array<{ id: string; text: string }>>([]);
+  type QueuedPrompt = { id: string; text: string; sensitive: boolean };
+  const [promptQueue, setPromptQueue] = useState<QueuedPrompt[]>([]);
   const [autoRunQueue, setAutoRunQueue] = useState(true);
   useEffect(() => {
     if (disconnected && promptQueue.length) setAutoRunQueue(false);
@@ -593,8 +599,8 @@ export function SmartPromptComposer({
     }
   };
 
-  const dispatchQueuedPrompt = async (item: { id: string; text: string }, automatic = false) => {
-    if (!(await deliver(item.text, item.text, automatic))) return;
+  const dispatchQueuedPrompt = async (item: QueuedPrompt, automatic = false) => {
+    if (!(await deliver(item.text, item.sensitive ? reviewMarker : item.text, automatic))) return;
     setPromptQueue((prev) => prev.filter((q) => q.id !== item.id));
   };
 
@@ -632,7 +638,10 @@ export function SmartPromptComposer({
   }, [isAiStreaming, notifySound]);
 
   useEffect(() => {
-    if (!externalDraftInjection || !externalDraftInjection.text) return;
+    if (!externalDraftInjection?.text || inserted.current === externalDraftInjection.id) return;
+    inserted.current = externalDraftInjection.id;
+    if (externalDraftInjection.sensitive) setPrivateDraft(true);
+    onDraftInserted?.(externalDraftInjection.id);
     setText((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n${externalDraftInjection.text}` : externalDraftInjection.text));
     textareaRef.current?.focus();
   }, [externalDraftInjection]);
@@ -771,6 +780,13 @@ export function SmartPromptComposer({
     return { text: '', images: [] as AttachedImage[] };
   });
   const [text, setText] = useState(draft.text);
+  const inserted = useRef<number | null>(null);
+  const [privateDraft, setPrivateDraft] = useState(false);
+  const sensitive = privateDraft || text.includes(reviewMarker);
+  useEffect(() => {
+    if (!text) setPrivateDraft(false);
+    else if (text.includes(reviewMarker)) setPrivateDraft(true);
+  }, [text]);
   const [snippets, setSnippets] = useState<PromptSnippet[]>([]);
   const [customSlashCommands, setCustomSlashCommands] = useState<CustomSlashCommand[]>([]);
   const [slashOrderByCli, setSlashOrderByCli] = useState<Record<string, string[]>>({});
@@ -899,7 +915,7 @@ export function SmartPromptComposer({
     predictAbortRef.current = null;
 
     if (
-      !quickBarConfig.enablePromptPredict ||
+      sensitive || !quickBarConfig.enablePromptPredict || text !== predictInput ||
       disabled ||
       Boolean(fileQuery) ||
       Boolean(slashQuery) ||
@@ -911,7 +927,12 @@ export function SmartPromptComposer({
     }
 
     setPredictSuggestion('');
+    setIsPredicting(false);
+    const hide = () => { if (document.hidden) setPredictInput(''); };
+    document.addEventListener('visibilitychange', hide);
     predictTimerRef.current = window.setTimeout(() => {
+      const el = textareaRef.current;
+      if (!el || document.hidden || document.activeElement !== el || el.selectionStart !== text.length) return;
       const controller = new AbortController();
       predictAbortRef.current = controller;
       setIsPredicting(true);
@@ -940,9 +961,10 @@ export function SmartPromptComposer({
             setIsPredicting(false);
           }
         });
-    }, 500);
+    }, 800);
 
     return () => {
+      document.removeEventListener('visibilitychange', hide);
       if (predictTimerRef.current !== null) {
         window.clearTimeout(predictTimerRef.current);
         predictTimerRef.current = null;
@@ -950,19 +972,19 @@ export function SmartPromptComposer({
       predictAbortRef.current?.abort();
       predictAbortRef.current = null;
     };
-  }, [text, quickBarConfig.enablePromptPredict, disabled, fileQuery, slashQuery, workspacePath, cli, gitBranch, activeFile]);
+  }, [text, predictInput, sensitive, quickBarConfig.enablePromptPredict, disabled, fileQuery, slashQuery, workspacePath, cli, gitBranch, activeFile]);
 
   const [images, setImages] = useState<AttachedImage[]>(draft.images);
   useLayoutEffect(() => {
     try {
-      if (!text && !images.length) sessionStorage.removeItem(draftKey);
+      if (sensitive || (!text && !images.length)) sessionStorage.removeItem(draftKey);
       else sessionStorage.setItem(draftKey, JSON.stringify({
         text, images: images.map(({ relativePath, filename, isImage }) => ({ relativePath, filename, isImage })),
       }));
     } catch {
       if (text || images.length) setSendNotice('Không thể lưu nháp trên trình duyệt.');
     }
-  }, [draftKey, text, images]);
+  }, [draftKey, text, images, sensitive]);
   const [isDragOverFile, setIsDragOverFile] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [checkpointStatus, setCheckpointStatus] = useState<CheckpointStatus | null>(null);
@@ -1288,8 +1310,8 @@ export function SmartPromptComposer({
     }
     if (parts.length === 0) return;
 
-    if (!(await deliver(parts.join(' '), effectiveText))) return;
-    if (trimmed) {
+    if (!(await deliver(parts.join(' '), sensitive ? reviewMarker : effectiveText))) return;
+    if (trimmed && !sensitive) {
       setPromptHistory((prev) => {
         const next = [trimmed, ...prev.filter((item) => item !== trimmed)].slice(0, 50);
         try {
@@ -1322,8 +1344,8 @@ export function SmartPromptComposer({
     if (parts.length === 0) return;
 
     const fullText = parts.join(' ');
-    setPromptQueue((prev) => [...prev, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: fullText }]);
-    if (trimmed) {
+    setPromptQueue((prev) => [...prev, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: fullText, sensitive }]);
+    if (trimmed && !sensitive) {
       setPromptHistory((prev) => {
         const next = [trimmed, ...prev.filter((item) => item !== trimmed)].slice(0, 50);
         try {
@@ -3029,13 +3051,17 @@ export function SmartPromptComposer({
                 ghostMirrorRef.current.scrollTop = e.currentTarget.scrollTop;
               }
             }}
+            onBlur={() => setPredictInput('')}
+            onCompositionStart={() => setPredictInput('')}
             onChange={(e) => {
               setText(e.target.value);
               if (!(e.nativeEvent as InputEvent).isComposing) {
+                setPredictInput(quickBarConfig.enablePromptPredict && e.target.selectionStart === e.target.value.length ? e.target.value : '');
                 detectMentions(e.target.value, e.target.selectionStart);
               }
             }}
             onCompositionEnd={(e) => {
+              setPredictInput(quickBarConfig.enablePromptPredict && e.currentTarget.selectionStart === e.currentTarget.value.length ? e.currentTarget.value : '');
               detectMentions(e.currentTarget.value, e.currentTarget.selectionStart);
             }}
             onPaste={(e) => {
@@ -3109,6 +3135,7 @@ export function SmartPromptComposer({
                   e.preventDefault();
                   const merged = mergePredictedText(text, predictSuggestion);
                   setText(merged);
+                  setPredictInput('');
                   setPredictSuggestion('');
                   window.requestAnimationFrame(() => {
                     const el = textareaRef.current;

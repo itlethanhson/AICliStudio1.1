@@ -7,7 +7,7 @@ import type { AppConfig } from '../config/config.js';
 import { prepareClaudeStatusLineSettings } from '../services/claudeUsageService.js';
 import { buildWhitelistedPtyEnv } from './envBuilder.js';
 import type { PtyCliAdapter } from './PtyCliAdapter.js';
-import type { CliAvailability, PtyLaunchConfig } from './types.js';
+import type { CliAvailability, PtyLaunchConfig, ResumeTarget } from './types.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -42,6 +42,16 @@ export class ClaudeAdapter implements PtyCliAdapter {
     }
 
     try {
+      // npm's native executable ships with a manifest. Avoid starting a CLI just to read its version.
+      if (resolved.mode === 'exe') {
+        try {
+          const manifest = path.resolve(path.dirname(resolved.targetPath), '..', 'package.json');
+          const pkg = JSON.parse(await fs.promises.readFile(manifest, 'utf8'));
+          if (pkg.name === '@anthropic-ai/claude-code' && typeof pkg.version === 'string' && /^\d+\.\d+\.\d+$/.test(pkg.version)) {
+            return this.available(resolved.targetPath, pkg.version + ' (Claude Code)');
+          }
+        } catch { /* Fall back to probing the executable. */ }
+      }
       const cmd = resolved.mode === 'exe' ? resolved.targetPath : 'powershell.exe';
       const args =
         resolved.mode === 'exe'
@@ -49,14 +59,7 @@ export class ClaudeAdapter implements PtyCliAdapter {
           : ['-NoLogo', '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', resolved.targetPath, '--version'];
 
       const { stdout } = await execFileAsync(cmd, args, { timeout: 5000, windowsHide: true });
-      const version = stdout.trim();
-      const versionWarning = version.includes('2.1.') ? undefined : `Tested with Claude Code 2.1.x, found ${version}`;
-      return {
-        available: true,
-        version,
-        path: resolved.targetPath,
-        versionWarning,
-      };
+      return this.available(resolved.targetPath, stdout.trim());
     } catch (err) {
       return {
         available: false,
@@ -66,9 +69,15 @@ export class ClaudeAdapter implements PtyCliAdapter {
     }
   }
 
+  private available(targetPath: string, version: string): CliAvailability {
+    const versionWarning = version.includes('2.1.') ? undefined : `Tested with Claude Code 2.1.x, found ${version}`;
+    return { available: true, version, path: targetPath, versionWarning };
+  }
+
   buildPtyLaunchConfig(options: {
     cwd: string;
     model?: string;
+    resume?: ResumeTarget;
     permissionMode?: PermissionMode;
     reasoningEffort?: ReasoningEffort;
   }): PtyLaunchConfig {
@@ -78,6 +87,11 @@ export class ClaudeAdapter implements PtyCliAdapter {
     }
 
     const cliArgs: string[] = [];
+    if (options.resume?.kind === 'latest') {
+      cliArgs.push('--continue');
+    } else if (options.resume?.kind === 'id') {
+      cliArgs.push('--resume', options.resume.id);
+    }
     if (options.model) {
       cliArgs.push('--model', options.model);
     }

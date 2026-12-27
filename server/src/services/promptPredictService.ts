@@ -66,12 +66,12 @@ export function clearPredictCache(): void {
 }
 
 function buildScopeKey(options: PredictPromptOptions): string {
-  return [
+  return JSON.stringify([
     options.cli || '',
     options.workspacePath || '',
     options.branch || '',
     options.activeFile || '',
-  ].join('|');
+  ]);
 }
 
 function lookupPredictCache(
@@ -221,18 +221,11 @@ export function buildPredictionPrompt(options: {
   }
 
   return [
-    'You are an inline prompt autocomplete engine for a developer coding terminal.',
+    'Autocomplete only. Return 1–3 short, specific lines in the same language. No tools, echo, greeting, explanation or fences.',
     ctxParts.join(' | '),
-    'Continue the user prompt below with 1 to 3 concise, practical next lines or clauses in the SAME language as the user (Vietnamese or English).',
-    'Rules:',
-    '- Output ONLY the continuation text. Do NOT repeat the user text.',
-    '- Do NOT add explanations, greetings, or markdown code fences.',
-    '- Keep it short, specific, and immediately usable as the next part of the prompt.',
-    '',
-    'USER PROMPT SO FAR:',
+    'Prefix:',
     clipped,
-    '',
-    'CONTINUATION:',
+    'Continuation:',
   ].join('\n');
 }
 
@@ -418,6 +411,16 @@ async function callFallbackProfileApi(
   }
 }
 
+type PendingPrediction = {
+  controller: AbortController;
+  result: Promise<PredictPromptResult>;
+  consumers: number;
+};
+const pending = new Map<string, PendingPrediction>();
+const cancelled = (): PredictPromptResult => ({
+  ok: true, suggestion: '', source: 'none', model: null, error: 'ABORTED',
+});
+
 export async function predictPromptContinuation(
   options: PredictPromptOptions,
   deps: PredictPromptDeps = {}
@@ -427,6 +430,7 @@ export async function predictPromptContinuation(
     return { ok: true, suggestion: '', model: null, source: 'none' };
   }
 
+  if (options.signal?.aborted) return cancelled();
   const scopeKey = buildScopeKey(options);
   if (!deps.bypassCache) {
     const cached = lookupPredictCache(scopeKey, prefixText);
@@ -440,6 +444,41 @@ export async function predictPromptContinuation(
     }
   }
 
+  if (deps.bypassCache) return generatePrediction(options, deps, scopeKey, prefixText);
+
+  // Consumers can cancel independently. Drop the last subscription before aborting
+  // so a new keystroke never attaches to an already cancelled request.
+  const key = JSON.stringify([scopeKey, prefixText]);
+  let job = pending.get(key);
+  if (!job) {
+    const controller = new AbortController();
+    const result = generatePrediction({ ...options, signal: controller.signal }, deps, scopeKey, prefixText);
+    job = { controller, result, consumers: 0 };
+    pending.set(key, job);
+  }
+  const current = job;
+  current.consumers++;
+  const signal = options.signal;
+  let onAbort: (() => void) | undefined;
+  try {
+    if (!signal) return await current.result;
+    const aborted = new Promise<PredictPromptResult>(resolve => {
+      onAbort = () => resolve(cancelled());
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal.aborted) onAbort();
+    });
+    return await Promise.race([current.result, aborted]);
+  } finally {
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
+    if (--current.consumers === 0) {
+      pending.delete(key);
+      if (signal?.aborted) current.controller.abort();
+    }
+  }
+}
+
+async function generatePrediction(options: PredictPromptOptions, deps: PredictPromptDeps,
+  scopeKey: string, prefixText: string): Promise<PredictPromptResult> {
   const prompt = buildPredictionPrompt({
     prefixText,
     cli: options.cli,
@@ -454,6 +493,7 @@ export async function predictPromptContinuation(
 
   if (exe) {
     const models = await (deps.listModels ?? (() => listAgyModels(false)))().catch(() => []);
+    if (options.signal?.aborted) return cancelled();
     const model = selectPreferredAgyGeminiModel(models);
     const cwd =
       options.workspacePath && fs.existsSync(options.workspacePath)
@@ -463,6 +503,7 @@ export async function predictPromptContinuation(
     try {
       const runner = deps.runAgyPrint ?? defaultRunAgyPrint;
       const raw = await runner({ exe, model, prompt, cwd, signal: options.signal });
+      if (options.signal?.aborted) return cancelled();
       const suggestion = cleanPredictedContinuation(prefixText, raw);
       if (suggestion) {
         storePredictCache(scopeKey, prefixText, suggestion, model);
@@ -494,6 +535,7 @@ export async function predictPromptContinuation(
           deps.fetchImpl ?? fetch,
           options.signal
         );
+        if (options.signal?.aborted) return cancelled();
         const suggestion = cleanPredictedContinuation(prefixText, raw);
         if (suggestion) {
           storePredictCache(scopeKey, prefixText, suggestion, profile.model);

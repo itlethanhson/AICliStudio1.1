@@ -1,0 +1,70 @@
+{
+  "node": "v24.22.3",
+  "versions": {
+    "codex": "codex-cli 0.180.0",
+    "agy": "agy 1.6.4",
+    "claude": "2.1.358 (Claude Code)"
+  },
+  "entryBytes": 416848,
+  "refreshMs": {
+    "samples": [
+      169,
+      136,
+      133,
+      132,
+      131,
+      131,
+      127
+    ],
+    "median": 132,
+    "max": 169
+  },
+  "cachedMs": {
+    "samples": [
+      3,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "median": 1,
+    "max": 3
+  },
+  "firstOutputMs": {
+    "codex": {
+      "samples": [
+        169,
+        118,
+        114,
+        114,
+        115
+      ],
+      "median": 115,
+      "max": 169
+    },
+    "agy": {
+      "samples": [
+        371,
+        246,
+        255,
+        270,
+        258
+      ],
+      "median": 258,
+      "max": 371
+    },
+    "claude": {
+      "samples": [
+        221,
+        196,
+        184,
+        187,
+        190
+      ],
+      "median": 190,
+      "max": 221
+    }
+  }
+}

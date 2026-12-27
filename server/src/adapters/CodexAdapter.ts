@@ -6,7 +6,7 @@ import type { PermissionMode, ReasoningEffort } from '@aiclistudio/shared';
 import type { AppConfig } from '../config/config.js';
 import { buildWhitelistedPtyEnv } from './envBuilder.js';
 import type { PtyCliAdapter } from './PtyCliAdapter.js';
-import type { CliAvailability, PtyLaunchConfig } from './types.js';
+import type { CliAvailability, PtyLaunchConfig, ResumeTarget } from './types.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -87,6 +87,7 @@ export class CodexAdapter implements PtyCliAdapter {
 
   buildPtyLaunchConfig(options: {
     cwd: string;
+    resume?: ResumeTarget;
     model?: string;
     permissionMode?: PermissionMode;
     reasoningEffort?: ReasoningEffort;
@@ -107,6 +108,10 @@ export class CodexAdapter implements PtyCliAdapter {
       cliArgs.push('-c', `model_reasoning_effort="${options.reasoningEffort}"`);
     }
 
+    if (options.resume?.kind === 'id') {
+      cliArgs.unshift('resume');
+      cliArgs.push(options.resume.id);
+    }
     const env = buildWhitelistedPtyEnv(this.config);
     if (resolved.mode === 'node-js') {
       return {
@@ -119,7 +124,7 @@ export class CodexAdapter implements PtyCliAdapter {
 
     return {
       command: 'powershell.exe',
-      args: ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', resolved.targetPath, ...cliArgs],
+      args: ['-NoLogo', '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', resolved.targetPath, ...cliArgs],
       cwd: options.cwd,
       env,
     };

@@ -177,3 +177,5 @@ export function normalizeWorkspacePath(raw: string): string {
 }
 
 export * from './permissionMenu.js';
+export type * from './webProject.js';
+export type * from './codexConversations.js';

@@ -13,7 +13,9 @@ import type { AuthService } from '../security/auth.js';
 import type { WorkspaceGuard } from '../security/workspaceGuard.js';
 import { isAllowedImageMime, saveFileAttachment, saveImageAttachment } from '../services/attachmentService.js';
 import { getCodexAccount, getCodexUsage } from '../services/codexUsageService.js';
-import { getClaudeQuota, getClaudeUsage } from '../services/claudeUsageService.js';
+import { canResumeCodex, codexId, listCodexConversations } from '../services/codexConversationService.js';
+import { listClaudeConversations } from '../services/claudeConversationService.js';
+import { getClaudeQuota, getClaudeUsage, getLatestClaudeModels } from '../services/claudeUsageService.js';
 import { consumePreviewTicket, fetchPreviewHtml, issuePreviewTicket } from '../services/previewProxyService.js';
 import {
   deleteTunnelProfile,
@@ -172,6 +174,7 @@ import {
   reorderSnippets,
 } from '../services/snippetService.js';
 import { predictPromptContinuation } from '../services/promptPredictService.js';
+import { webProjectRoutes } from './webProject.js';
 
 const execFileAsync = promisify(execFile);
 const CLI_STATUS_TTL_MS = 30_000;
@@ -204,7 +207,7 @@ export function createApiRouter(deps: {
       const result = await fetchPreviewHtml(targetUrl);
       res.setHeader(
         'Content-Security-Policy',
-        "frame-ancestors 'self'; default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; img-src * data: blob:; style-src * 'unsafe-inline'; font-src * data:; script-src * 'unsafe-inline' 'unsafe-eval';"
+        "sandbox allow-scripts allow-forms; frame-ancestors 'self'; default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; img-src * data: blob:; style-src * 'unsafe-inline'; font-src * data:; script-src * 'unsafe-inline' 'unsafe-eval';"
       );
       res.setHeader('Referrer-Policy', 'no-referrer');
       res.status(200).type('text/html; charset=utf-8').send(
@@ -216,6 +219,8 @@ export function createApiRouter(deps: {
     }
   });
 
+  const webProject = webProjectRoutes(deps.auth, deps.guard);
+  router.get('/web/gmail/callback', webProject.callback);
   router.use('/sessions/:id/attachments', express.json({ limit: '15mb' }));
   router.use('/cli/agy/conversations/import', express.json({ limit: '50mb' }));
   router.use(express.json({ limit: '128kb' }));
@@ -231,6 +236,8 @@ export function createApiRouter(deps: {
     });
     next();
   });
+
+  router.use('/web', webProject.router);
 
   router.get('/logs', (req, res) => {
     const limit = Number(req.query.limit) || 200;
@@ -366,7 +373,10 @@ export function createApiRouter(deps: {
     try {
       const settings = getCliSettingsView();
       const models = await listCodexModels();
-      res.json({ ...settings, codex: { ...settings.codex, models } });
+      res.json({
+        claude: { ...settings.claude, latestModels: getLatestClaudeModels() },
+        codex: { ...settings.codex, models },
+      });
     } catch (error) {
       next(error);
     }
@@ -403,6 +413,40 @@ export function createApiRouter(deps: {
 
   router.get('/cli/claude/quota', (_req, res) => {
     res.json({ quota: getClaudeQuota() });
+  });
+
+  router.get('/cli/codex/conversations', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const { workspace, cursor } = req.query;
+    const validation = deps.guard.validateWorkspaceRoot(typeof workspace === 'string' ? workspace.trim() : '');
+    if (!validation.ok) {
+      res.status(403).json({ error: validation.reason });
+      return;
+    }
+    if (cursor !== undefined && (typeof cursor !== 'string' || cursor.length > 2048)) {
+      res.status(400).json({ error: 'INVALID_CURSOR' });
+      return;
+    }
+    try {
+      res.json(await listCodexConversations(validation.realPath, cursor));
+    } catch {
+      res.status(503).json({ error: 'CODEX_LIST_UNAVAILABLE' });
+    }
+  });
+
+  router.get('/cli/claude/conversations', async (req, res, next) => {
+    const validation = deps.guard.validateWorkspaceRoot(
+      typeof req.query.workspace === 'string' ? req.query.workspace.trim() : ''
+    );
+    if (!validation.ok) {
+      res.status(403).json({ error: validation.reason });
+      return;
+    }
+    try {
+      res.json({ conversations: await listClaudeConversations(validation.realPath) });
+    } catch (error) {
+      next(error);
+    }
   });
 
   router.get('/cli/claude/usage', async (req, res) => {
@@ -1034,12 +1078,27 @@ export function createApiRouter(deps: {
     const permissionMode = body.permissionMode ?? cfg.defaultPermissionMode;
     const reasoningEffort = body.reasoningEffort ?? cfg.defaultReasoningEffort;
     const model = body.model ?? (cli === 'agy' && cfg.defaultAgyModel ? cfg.defaultAgyModel : undefined);
-    const trimmedConv = body.conversationId?.trim();
-    if (trimmedConv && !/^[0-9a-f-]{36}$/i.test(trimmedConv)) {
+    if (body.conversationId != null && typeof body.conversationId !== 'string') {
       res.status(400).json({ error: 'INVALID_CONVERSATION_ID' });
       return;
     }
-    const resume = cli === 'agy' && trimmedConv ? { kind: 'id' as const, id: trimmedConv } : undefined;
+    const trimmedConv = body.conversationId?.trim();
+    if (trimmedConv && !(cli === 'codex' ? codexId : /^[0-9a-f-]{36}$/i).test(trimmedConv)) {
+      res.status(400).json({ error: 'INVALID_CONVERSATION_ID' });
+      return;
+    }
+    if (cli === 'codex' && trimmedConv) {
+      try {
+        if (!await canResumeCodex(validation.realPath, trimmedConv)) {
+          res.status(404).json({ error: 'CODEX_CONVERSATION_NOT_FOUND', message: 'Không tìm thấy phiên Codex trong workspace và tài khoản hiện tại.' });
+          return;
+        }
+      } catch {
+        res.status(503).json({ error: 'CODEX_LIST_UNAVAILABLE', message: 'Chưa xác minh được phiên Codex. Hãy thử lại.' });
+        return;
+      }
+    }
+    const resume = (cli === 'agy' || cli === 'claude' || cli === 'codex') && trimmedConv ? { kind: 'id' as const, id: trimmedConv } : undefined;
     const tunnelId = typeof body.tunnelId === 'string' && body.tunnelId.trim() ? body.tunnelId.trim() : undefined;
 
     let activeTunnel: ActiveSessionTunnel | null = null;
@@ -1077,10 +1136,6 @@ export function createApiRouter(deps: {
     } catch (err) {
       releaseTunnel();
       const msg = err instanceof Error ? err.message : String(err);
-      if (msg === 'MAX_SESSIONS_REACHED') {
-        res.status(409).json({ error: 'MAX_SESSIONS_REACHED' });
-        return;
-      }
       res.status(500).json({ error: msg });
     }
   });
@@ -2216,7 +2271,7 @@ export function createApiRouter(deps: {
     }
 
     const controller = new AbortController();
-    req.on('close', () => {
+    res.once('close', () => {
       if (!res.writableEnded) controller.abort();
     });
 

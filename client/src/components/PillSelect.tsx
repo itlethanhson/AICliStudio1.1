@@ -38,6 +38,8 @@ interface PillSelectProps<T extends string> {
   footer?: ReactNode | ((close: () => void) => ReactNode);
   menuMaxHeight?: number | string;
   onOpen?: () => void;
+  onClose?: () => void;
+  allowReselect?: boolean;
   onChange: (next: T) => void;
 }
 
@@ -57,6 +59,8 @@ export function PillSelect<T extends string>({
   footer,
   menuMaxHeight,
   onOpen,
+  onClose,
+  allowReselect = false,
   onChange,
 }: PillSelectProps<T>) {
   const [open, setOpen] = useState(false);
@@ -68,6 +72,8 @@ export function PillSelect<T extends string>({
     items: PillSubOption[];
   } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const searchRef = useRef<HTMLInputElement | null>(null);
   const closeSubTimerRef = useRef<number | null>(null);
 
@@ -108,6 +114,7 @@ export function PillSelect<T extends string>({
     return () => {
       window.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKey);
+      closeRef.current?.();
     };
   }, [open]);
 
@@ -212,7 +219,7 @@ export function PillSelect<T extends string>({
                   onClick={() => {
                     setOpen(false);
                     setHoveredSub(null);
-                    if (opt.value !== value) onChange(opt.value);
+                    if (allowReselect || opt.value !== value) onChange(opt.value);
                   }}
                 >
                   <div className="popover-item-head">

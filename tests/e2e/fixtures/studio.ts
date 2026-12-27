@@ -75,6 +75,8 @@ function killTree(pid: number) {
 
 /** Starts an isolated AICliStudio server: temp home, temp workspaces, free port, fake CLI only. */
 export interface StudioOptions {
+  /** Only for the explicit local performance run. No prompts or provider API keys. */
+  benchmarkBuiltins?: boolean;
   /** Extra environment for the fake CLI (the PTY env is whitelisted, so it must go through custom_clis.json). */
   fakeCliEnv?: Record<string, string>;
 }
@@ -131,9 +133,22 @@ export async function startStudio(options: StudioOptions = {}): Promise<Studio> 
   };
   // Real CLIs must never be picked up: keep node and git, hide user-level CLI shims.
   const pathDirs = (process.env.PATH || '').split(path.delimiter)
-    .filter((d) => !/[\\/](npm|\.local[\\/]bin|antigravity|claude|codex)/i.test(d));
+    .filter((d) => !/[\\/](npm|\.local[\\/]bin|antigravity|claude|codex|agy)/i.test(d));
   env.PATH = [path.dirname(process.execPath), ...pathDirs].join(path.delimiter);
   delete env.Path;
+  if (options.benchmarkBuiltins) {
+    // Avoid leaving a managed Codex daemon running against the disposable home.
+    const codexHome = path.join(home, '.codex');
+    fs.mkdirSync(codexHome, { recursive: true });
+    fs.writeFileSync(path.join(codexHome, 'config.toml'),
+      'check_for_update_on_startup = false\n[features]\ndaemon_auto_start = false\ndaemon_updates = false\n');
+    for (const key of Object.keys(env)) {
+      if (/API_KEY|AUTH_TOKEN|ACCESS_TOKEN/i.test(key)) delete env[key];
+    }
+  } else {
+    env.APPDATA = path.join(home, 'AppData', 'Roaming');
+    env.LOCALAPPDATA = path.join(home, 'AppData', 'Local');
+  }
 
   const child: ChildProcess = spawn(process.execPath, [entry], {
     cwd: path.join(repoRoot, 'server'),
@@ -186,7 +201,8 @@ export async function startStudio(options: StudioOptions = {}): Promise<Studio> 
     for (const pid of pids) {
       try { process.kill(pid, 0); killTree(pid); } catch { /* exited */ }
     }
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // The async Windows implementation also handles read-only Git packs in Codex's temporary plugin cache.
+    await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   };
 
   return {

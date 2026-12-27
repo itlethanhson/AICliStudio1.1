@@ -4,6 +4,27 @@
 
 ---
 
+## Tiết kiệm token khi làm việc với AI
+
+- Bắt đầu bằng `AGENTS.md`. Claude đã nhập tệp này qua `CLAUDE.md`. Chỉ mở `.agents/context_handoff.md` để tiếp tục việc cũ. Dùng `rg` tra từng mục trong [bản lưu](docs/ai/history-2026-12-27.md) khi cần quyết định kỹ thuật trước đây.
+- Chạy `npm run check:ai` để build và chạy Vitest với tối đa 3 worker. Thêm `-- --e2e` để chạy cả Playwright sau khi hai bước đầu đạt. Kết quả gọn gồm trạng thái, số test và số dòng cảnh báo. Nếu lỗi, lệnh trả mã lỗi, trích tối đa 12 dòng mỗi bước và in đường dẫn log tạm. Dùng `npm run check:ai -- --logs` để giữ log cả khi thành công. Không gửi log chứa thông tin riêng tư vào AI.
+- **Prompt Predict** mặc định tắt. Khi bật, gõ tiếp ở cuối ô Composer rồi dừng 800 ms để nhận gợi ý. Rời ô hoặc ẩn trang sẽ hủy yêu cầu. Nhấn Tab nhận gợi ý, Studio chờ bạn nhập tiếp trước khi dự đoán lại. Các yêu cầu trùng nội dung và ngữ cảnh đang chạy dùng chung một lượt. Nhà cung cấp có thể đã tính phí trước khi nhận lệnh hủy.
+- Khi sửa lỗi, nêu mục tiêu, đường dẫn, cách tái hiện và đoạn lỗi chính. Dùng đường dẫn thay vì dán lại file có sẵn trong workspace. Trong bản nháp rà soát, chỉ chọn những đoạn cần gửi. Studio giữ nguyên prompt người dùng và không tự gọi `/compact`.
+
+## Dự án web
+
+**Dự án web → So sánh tệp** đối chiếu tối đa 20 tệp UTF-8 với thư mục FileZilla đã ghim. Chọn tệp từ thay đổi Git, phiếu hoặc nhập tay. Có thể chỉnh đường dẫn đích, xem Diff, xuất danh sách đã duyệt và kiểm tra lại sau khi tự triển khai. [Hướng dẫn so sánh](docs/WEB_PROJECT.md#so-sánh-tệp).
+
+Mở **Dự án web → Yêu cầu → Tạo phiếu** để theo dõi từng việc trong cùng workspace. Phiếu có sáu bước, thư mục host, phiên CLI, danh sách tệp, commit và kết quả thử riêng. Chọn phiếu rồi mở Gmail để liên kết chuỗi thư. Khi ngắt Gmail, bạn vẫn có thể cập nhật phiếu. Xem [hướng dẫn quản lý phiếu](docs/WEB_PROJECT.md#phiếu-yêu-cầu).
+
+Chọn workspace rồi bấm **Dự án web** hoặc tìm `FileZilla` bằng Ctrl+K. Quy trình sáu bước giúp theo dõi yêu cầu, đối chiếu mã, sửa và kiểm thử, sao lưu, triển khai và nghiệm thu. Có thể ghim thư mục host riêng cho từng workspace.
+
+- **Host · FileZilla** tìm site trong Site Manager trên Windows. Chọn site FTPS để mở, hoặc xác nhận cảnh báo khi dùng FTP thường. Xem mã trên host và so sánh với tệp trong workspace bằng Monaco. Việc triển khai vẫn thực hiện qua công cụ của dự án.
+- **Gmail** dùng OAuth Desktop với quyền đọc. Đặt tệp JSON của ứng dụng tại `~/.aiclistudio/gmail-client.json` rồi kết nối bằng Google. Hộp thư được dùng chung trong phiên server.
+- **Bản nháp** cạnh thanh tab gom nhận xét Design, dòng diff Git hoặc host và nội dung thư bạn chọn. Chọn **Sửa** để chỉnh từng mục, đổi thứ tự bằng **Lên** và **Xuống**, bỏ chọn mục thừa rồi xem trước. Xuất tối đa 32.000 ký tự bằng **Sao chép cho CLI** hoặc **Chèn vào Composer**. Bạn tự quyết định khi gửi. [Cách kiểm tra lại vị trí và bảo vệ bản nháp](docs/WEB_PROJECT.md#bản-nháp-theo-tab).
+
+Xem [thiết lập và quy trình đưa web lên host](docs/WEB_PROJECT.md) và [kết quả đo ba CLI](docs/WEB_PROJECT_PERFORMANCE.md).
+
 ## 1. Công nghệ sử dụng (Tech Stack)
 
 Dự án được tổ chức theo mô hình **npm workspaces** gồm 3 package: `shared`, `server`, `client`.
@@ -16,7 +37,7 @@ Dự án được tổ chức theo mô hình **npm workspaces** gồm 3 package:
 | **Frontend UI** | React, Vite | `react ^19.0.0`, `vite ^6.0.3` |
 | **Frontend Terminal** | `@xterm/xterm`, `addon-fit`, `addon-search`, `addon-web-links`, `addon-webgl` | `^5.5.0`, GPU WebGL renderer + fallback DOM, cuộn mượt & resize động |
 | **Code & Diff Editor** | `@monaco-editor/react`, `monaco-editor` | `^4.7.0` / `^0.58.0`, lazy-load (`React.lazy`) + Vite `?worker` cục bộ (không CDN) |
-| **Kiểm thử (Testing)** | Vitest, Playwright | `vitest ^2.1.8` (41 file, 192 test) + `@playwright/test 1.66.0` (14 ca E2E) |
+| **Kiểm thử (Testing)** | Vitest, Playwright | `vitest ^2.1.8` (44 file, 207 test) + `@playwright/test 1.66.0` (19 ca E2E) |
 
 ---
 
@@ -92,7 +113,10 @@ AICliStudio/
 ## 3. Tính năng chính
 
 ### 3.1. Điều phối đa CLI AI (Multi-CLI Studio)
+- Với **Codex**, chọn workspace rồi mở **Phiên chat**. Danh sách chỉ tải khi mở menu, theo tài khoản hiện tại và thư mục đã chọn. Tìm trong các trang đã tải, bấm **Tải thêm** hoặc **Thử lại** khi cần. Khi có PTY, dùng **Chat** để mở hội thoại khác ở tab mới cùng đường hầm. F5 gắn lại PTY còn sống. Đổi workspace sẽ xóa lựa chọn. Nếu đã xóa hội thoại, chọn lại hoặc dùng **Phiên mới**.
+- **Cần xử lý** cạnh thanh tab hoặc trong Ctrl+K gom các phiên chờ chọn, gặp lỗi và đã xong chưa xem. Phiên mất kết nối hoặc chỉ xem nằm ở nhóm riêng. Bấm một dòng để chuyển tab. Trả lời quyền ngay trong phiên.
 - Khi mở menu **Model** của Codex ở màn hình khởi chạy hoặc Composer, ứng dụng đọc lại danh sách từ `$CODEX_HOME/models_cache.json` (mặc định `~/.codex/models_cache.json`). Mục **Mặc định** dùng cấu hình CLI. Nếu cache chưa có, bạn vẫn có thể dùng model trong `config.toml` hoặc lựa chọn đã lưu. Danh sách thay đổi khi Codex cập nhật cache.
+- Model Claude hiện kèm phiên bản, ví dụ **Opus 5.6**, ở menu chọn và thanh trạng thái. Phiên bản lấy từ danh sách model Claude Code lưu trong `~/.claude.json`. Rê chuột vào một model Claude để chọn mức **Effort**. Nếu phiên đang chạy, đổi model hoặc effort ở đây sẽ khởi động lại phiên.
 - Hỗ trợ chuyển đổi mượt mà giữa **Codex CLI (`codex`)**, **Claude Code CLI (`claude`)** và **Antigravity CLI (`agy`)**.
 - Chọn **Permission Mode** (`default`, `auto-edit`, `full-auto` / bypass) và **Reasoning Effort** (`default`, `low`, `medium`, `high`) trực tiếp trên giao diện.
 - Tự động phát hiện trạng thái cài đặt và phiên bản của từng CLI trên máy (`GET /api/cli/status`).
@@ -104,7 +128,7 @@ AICliStudio/
 - Phiên Agy mới dùng [chế độ inline](https://antigravity.google/docs/settings/?tab=cli) để cuộn lịch sử bằng chuột trong terminal. Nút **Cuối** đưa về dòng mới nhất. Khi Agy đang dùng màn hình riêng, **Đầu** gửi Ctrl+Home và **Cuối** gửi [Ctrl+End](https://antigravity.google/docs/cli/using/?app=antigravity-ide). Tùy chọn chỉ áp dụng cho phiên do AICliStudio khởi chạy.
 - Thanh nhanh và Chat hiển thị lựa chọn theo menu đang mở. Kiểm tra kỹ mục cấp quyền lâu dài. Nếu chưa nhận diện được lựa chọn, mở Terminal để thao tác trực tiếp. Nút trả lời thông thường của Codex và Claude tách Enter khoảng 350 ms. Chuỗi phím tùy chỉnh gửi nguyên bản.
 - Telegram chỉ duyệt một lần hoặc từ chối bằng nút trong thông báo tương ứng. Để dùng bàn phím hoặc nhắn `y/n`, hãy trả lời đúng tin xin quyền. Bot bỏ qua nút cũ, menu đã đổi và yêu cầu đã xử lý. Xem [hướng dẫn Telegram](docs/TELEGRAM_BRIDGE_GUIDE.md).
-- Chạy CLI trong PTY thực sự (`node-pty` / ConPTY, hỗ trợ tối đa 4 phiên song song), giữ nguyên màu sắc ANSI, spinner, tương tác TUI và phím tắt.
+- Chạy CLI trong PTY thực sự (`node-pty` / ConPTY, không giới hạn số phiên song song, tùy RAM và CPU của máy), giữ nguyên màu sắc ANSI, spinner, tương tác TUI và phím tắt.
 - **Multi-Tab & Split View**: Thanh **Tab Bar** cho phép mở nhiều tab (`+ Tab`), chuyển qua lại không mất kết nối nền, và bật **Split View** để làm việc song song 2 khung cạnh nhau.
 - **Session Resume**: Tự động lưu bố cục tab, Split View và `sessionId` vào `localStorage`, đối soát với server khi tải lại trang để kết nối lại đúng buffer đang chạy.
 - **Restart 1-click**: Nút `Restart` trên Topbar tự động `Kill` phiên PTY cũ và `Start` phiên mới để nạp lại biến môi trường và cấu hình; nếu bước Handoff lỗi, phiên PTY đang chạy vẫn được bảo toàn.
@@ -118,7 +142,7 @@ AICliStudio/
 - Nhấn **Enter** để gửi, **Shift+Enter** để xuống dòng. Với Codex và Claude, Composer chờ khoảng 0,35–1 giây sau khi dán rồi gửi một phím Enter để CLI kịp xử lý nội dung. Không cần nhấn Enter lần hai.
 - Composer giữ nháp, tệp và mục chờ trong tab cho đến khi gửi được cả nội dung và Enter qua cùng WebSocket. Nếu kết nối gián đoạn giữa chừng, **Tự chạy** sẽ tắt. Kiểm tra terminal trước khi gửi lại để tránh lặp lệnh.
 - **Tự chạy** chỉ gửi tiếp sau khi nhận diện CLI đang chạy rồi quay lại ô nhập trống. Nếu tab báo **Chưa rõ**, hãy kiểm tra terminal trước khi bấm **Chạy ngay**. Khi có menu xác nhận, hãy chọn trong menu trước khi gửi prompt.
-- Nháp được lưu theo phiên trong `sessionStorage` của tab trình duyệt. F5 khôi phục nội dung và đường dẫn tệp đính kèm. Hàng đợi và dữ liệu ảnh không được lưu ở đây. Đóng tab CLI sẽ xóa nháp của phiên đó.
+- Nháp Composer thông thường được lưu theo phiên trong `sessionStorage` của tab trình duyệt. F5 khôi phục nội dung và đường dẫn tệp đính kèm. Hàng đợi và dữ liệu ảnh không được lưu ở đây. Đóng tab CLI sẽ xóa nháp của phiên đó.
 - Mỗi tab hiển thị thời gian của lượt CLI, không theo dõi tiến độ triển khai web. **Chưa rõ** ẩn đồng hồ. Khi CLI trở về ô nhập trống, tab hiện **Đã xong** nếu đã nhận diện được lượt chạy, hoặc **Sẵn sàng** nếu thiếu tín hiệu đó. Khi đọc lịch sử, nút **Cuối** hiện số dòng mới và đưa bạn về cuối terminal.
 - **`@` File Mention**: Gõ `@` để tìm và chèn đường dẫn file trong workspace (`fileSearchService`, tự bỏ qua `node_modules`, `.git`, `dist`...).
 - **Dán / Đính kèm ảnh**: Dán trực tiếp ảnh (`Ctrl+V`) hoặc chọn file để lưu tạm vào session và chèn đường dẫn cho CLI đọc.
@@ -148,7 +172,8 @@ AICliStudio/
   - **Tự động Passthrough `env_key`**: `envBuilder.ts` tự đọc các `env_key` khai báo trong `~/.codex/config.toml` (như `HHTECH_API_KEY`), lấy từ `process.env` hoặc dự phòng từ `~/.codex/.env` mà không làm rò rỉ biến ngoài whitelist.
   - **Chọn & Di chuyển Conversation Antigravity (`agy` / `claude` / `codex`)**:
     - Menu **Chat** đồng bộ danh sách conversation từ `agy` CLI + `conversation_summaries.db` + trạng thái ghim (`agyhub_summaries_proto.pb`), phân nhóm **Pinned Conversations** / **Conversations**, hỗ trợ tìm kiếm nhanh và lọc chính xác theo đường dẫn workspace chuẩn hóa (`normalizeWorkspacePath`).
-    - Hỗ trợ chọn conversation cho cả **Agy** (`--conversation <id>`) lẫn **Claude / Codex** (tự động trích xuất Handoff vào `.agents/context_handoff.md` và gửi prompt đọc tiếp); nếu gặp `AGY_CONVERSATION_NOT_FOUND`, tự làm mới danh sách và hỏi người dùng chọn phiên mới hoặc hủy an toàn.
+    - Ở tab **Claude**, menu này hiện các phiên Claude Code đã lưu của workspace đang mở (`~/.claude/projects`). Chọn một phiên để mở lại bằng `claude --resume <id>`. Chưa hỗ trợ đổi tên hoặc xóa phiên Claude tại đây.
+    - Phiên **Agy** mở lại bằng `--conversation <id>`. Nếu gặp `AGY_CONVERSATION_NOT_FOUND`, tự làm mới danh sách và hỏi người dùng chọn phiên mới hoặc hủy an toàn.
     - **Export / Import Conversation (Đơn lẻ & Batch Pinned)**: Trong **Cài đặt -> Tab Agy**, cho phép xuất từng conversation hoặc **`Export Pinned`** toàn bộ hội thoại đã ghim thành file `.aicli-conv.gz` để import sang máy tính khác an toàn.
 
 ### 3.7. Code Explorer & Git Diff Viewer (Monaco Editor cục bộ)
@@ -234,6 +259,7 @@ flowchart TD
 | | `PUT /api/cli/settings/claude`, `PUT /api/cli/settings/codex` | Lưu cài đặt Claude / Codex |
 | | `GET /api/cli/{codex,claude}/quota` | Hạn mức tài khoản 5 giờ và 7 ngày |
 | | `GET /api/cli/{codex,claude}/usage` | Thông tin đăng nhập, hạn mức và token theo model hôm nay, 7 ngày qua. Dùng `?refresh=1` để đọc lại thông tin tài khoản |
+| | `GET /api/cli/claude/conversations?workspace=` | Danh sách phiên Claude Code đã lưu của workspace |
 | | `GET /api/cli/agy/account`, `/models`, `/conversations` | Lấy tài khoản, model/hạn mức & hội thoại Agy (lọc theo `?workspace=`) |
 | | `POST /api/cli/agy/conversations/:id/prepare-handoff` | Trích xuất Handoff (`.agents/context_handoff.md`) cho Claude/Codex |
 | | `GET /api/cli/agy/conversations/:id/export`, `/export-pinned`, `POST /.../import` | Đóng gói xuất đơn lẻ/batch Pinned (`.aicli-conv.gz`) & import sang máy khác |
@@ -318,15 +344,17 @@ npm run build      # E2E chạy bản build trong server/dist và client/dist
 npm run test:e2e
 ```
 - Mỗi ca chạy một server riêng ở cổng ngẫu nhiên, thư mục người dùng tạm và một CLI Node giả (`tests/e2e/fixtures/fake-cli.mjs`), nên không cần tài khoản Codex, Claude hay Agy.
-- Bộ test gồm `session`, `composer`, `editor` và `smoke`: 4 tab, giới hạn tab thứ 5, Split View, F5, đóng tab, hàng đợi, menu quyền, file đính kèm, bản nháp, chiếm quyền hai cửa sổ, mất kết nối, Monaco và diff.
+- Các nhóm `session`, `composer`, `editor`, `smoke` và `webProject` kiểm tra 10 tab chạy cùng lúc, Split View, F5, đóng tab, hàng đợi, menu quyền, file đính kèm, bản nháp, chiếm quyền hai cửa sổ, mất kết nối, Monaco, so sánh mã trên host, Gmail và Design.
 - Dùng trình duyệt khác bằng biến `E2E_BROWSER_CHANNEL`, ví dụ `msedge`. Khi lỗi, ảnh chụp, trace và log CLI giả nằm trong `test-results/e2e/`.
+
+Sau khi build, chạy `npm run perf:cli` để đo thời gian mở Codex, Agy và Claude thật trong workspace tạm. Công cụ không gửi prompt. Xem [phương pháp và số liệu](docs/WEB_PROJECT_PERFORMANCE.md).
 
 Đo độ bền (sau `npm run build`, dùng cùng server tách biệt và CLI giả):
 ```bash
 npx tsx tests/stability/soak.ts soak 15 out.json    # 4 PTY in liên tục, đo Ctrl+C, RSS, CPU, WS, replay từng phút
 npx tsx tests/stability/soak.ts cycle 50 out.json   # 50 lượt mở/gửi/đóng phiên, đối chiếu tài nguyên sau 60 giây giữ phiên
 ```
-`FAKE_CLI_STREAM_LPS` đổi tốc độ in mỗi PTY (mặc định 20 dòng/giây). Kết quả gần nhất ở `docs/STABILITY_REPORT.md`. Mỗi tab đầy scrollback 20.000 dòng chiếm khoảng 90 MB RAM trong server (khoảng 450 MB khi 4 tab).
+`FAKE_CLI_STREAM_LPS` đổi tốc độ in mỗi PTY (mặc định 20 dòng/giây). Kết quả gần nhất ở `docs/STABILITY_REPORT.md`. Mỗi tab đầy scrollback 20.000 dòng chiếm khoảng 90 MB RAM trong server (khoảng 450 MB khi 4 tab, 900 MB khi 10 tab), chưa tính RAM của từng CLI.
 
 ---
 

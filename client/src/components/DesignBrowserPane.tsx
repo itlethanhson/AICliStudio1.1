@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { fingerprint, maskReview, makeNote, type AddReview } from '../features/review/reviewDraft';
 import { api } from '../api';
 import { EyeIcon, RefreshIcon, SendIcon, ZapIcon } from './Icons';
 
@@ -31,6 +32,7 @@ export interface DesignPickedPayload {
 }
 
 interface DesignBrowserPaneProps {
+  addReview: AddReview;
   onSendDesignToPrompt?: (payload: DesignPickedPayload) => void;
 }
 
@@ -38,7 +40,8 @@ type ViewportPreset = 'full' | '1440' | '768' | '390';
 
 const STORAGE_URL_KEY = 'aicli_design_browser_url';
 
-export function DesignBrowserPane({ onSendDesignToPrompt }: DesignBrowserPaneProps) {
+export function DesignBrowserPane({ onSendDesignToPrompt, addReview }: DesignBrowserPaneProps) {
+  const [comment, setComment] = useState('');
   const [urlInput, setUrlInput] = useState(() => {
     try {
       return localStorage.getItem(STORAGE_URL_KEY) || 'http://localhost';
@@ -63,7 +66,7 @@ export function DesignBrowserPane({ onSendDesignToPrompt }: DesignBrowserPanePro
     setErr(null);
     setPicked(null);
     try {
-      localStorage.setItem(STORAGE_URL_KEY, clean);
+      localStorage.setItem(STORAGE_URL_KEY, maskReview(clean));
     } catch {
       // ignore storage errors
     }
@@ -71,7 +74,7 @@ export function DesignBrowserPane({ onSendDesignToPrompt }: DesignBrowserPanePro
       const res = await api.createPreviewTicket(clean);
       setCurrentUrl(res.url);
       setUrlInput(res.url);
-      setPreviewSrc(`/api/preview/page?ticket=${encodeURIComponent(res.ticket)}`);
+      setPreviewSrc(`/api/preview/page?ticket=${encodeURIComponent(res.ticket)}${designMode ? '#inspect' : ''}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
       setPreviewSrc('');
@@ -89,8 +92,13 @@ export function DesignBrowserPane({ onSendDesignToPrompt }: DesignBrowserPanePro
 
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
+      if (!iframeRef.current || ev.source !== iframeRef.current.contentWindow) return;
       if (!ev.data || typeof ev.data !== 'object') return;
       if (ev.data.type === 'aicli:design-picked' && ev.data.payload) {
+        const p = ev.data.payload;
+        if (typeof p.selector !== 'string' || typeof p.outerHTML !== 'string' || !p.rect || !p.computedStyles ||
+            !Number.isFinite(p.viewport?.width) || !Number.isFinite(p.viewport?.height)) return;
+        setComment('');
         setPicked({
           ...ev.data.payload,
           url: currentUrl || urlInput,
@@ -188,7 +196,7 @@ export function DesignBrowserPane({ onSendDesignToPrompt }: DesignBrowserPanePro
             ref={iframeRef}
             title="Design Mode Browser"
             src={previewSrc}
-            sandbox="allow-scripts allow-forms allow-same-origin"
+            sandbox="allow-scripts allow-forms"
             className="design-browser-iframe"
             style={viewport === 'full' ? { width: '100%' } : { width: `${viewport}px` }}
             onLoad={() => {
@@ -223,6 +231,17 @@ export function DesignBrowserPane({ onSendDesignToPrompt }: DesignBrowserPanePro
             >
               {copiedSel ? 'Đã copy' : 'Copy Selector'}
             </button>
+            <form className="review-entry" onSubmit={e => {
+              e.preventDefault();
+              const { selector, viewport, url, outerHTML } = picked;
+              addReview(makeNote('Design', selector + ' · ' + viewport.width + '×' + viewport.height + ' · ' + url,
+                comment.trim(), fingerprint(outerHTML)));
+              setComment('');
+            }}>
+              <input className="input" aria-label="Nhận xét Design" placeholder="Nhận xét phần tử…" value={comment}
+                onChange={e => setComment(e.target.value)} />
+              <button className="btn" disabled={!comment.trim()}>Thêm nhận xét</button>
+            </form>
             {onSendDesignToPrompt && (
               <button
                 type="button"

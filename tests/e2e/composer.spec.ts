@@ -1,6 +1,29 @@
 import { chooseWorkspace, composer, expect, newTab, sendPrompt, startCli, starts, tabs, test } from './fixtures/test.js';
 
 test.describe('composer', () => {
+  test('Predict only runs for focused input and does not chain after Tab', async ({ app, studio }) => {
+    await app.evaluate(() => localStorage.setItem('aiclistudio_quick_bar_config', '{"enablePromptPredict":true}'));
+    const calls: string[] = [];
+    await app.route('**/api/prompt/predict', async route => {
+      calls.push(route.request().postDataJSON().prefixText);
+      await route.fulfill({ json: { ok: true, suggestion: 'phần còn lại' } });
+    });
+    await startCli(app, studio);
+    const box = composer(app);
+    const prefix = 'Hãy viết kiểm thử cho';
+    await box.fill(prefix);
+    await box.blur();
+    await app.waitForTimeout(1000);
+    expect(calls).toEqual([]);
+    await box.fill(prefix + ' cả');
+    await expect(app.locator('.composer-predict-kbd:visible')).toBeVisible();
+    await box.press('Tab');
+    await expect(box).toHaveValue(/phần còn lại$/);
+    await app.waitForTimeout(1100);
+    expect(calls).toEqual([prefix + ' cả']);
+    expect(studio.submits()).toEqual([]);
+  });
+
   test('long multi-line Vietnamese prompt arrives intact', async ({ app, studio }) => {
     await startCli(app, studio);
     const line = 'Hãy rà soát toàn bộ mô-đun đăng nhập, kiểm tra lỗi phân quyền và viết thêm kiểm thử tiếng Việt có dấu. ';

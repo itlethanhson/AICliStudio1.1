@@ -23,10 +23,26 @@ describe('ClaudeAdapter scrollback', () => {
     fs.rmSync(appData, { recursive: true, force: true });
   });
 
+  it('reads the bundled Claude version without launching the executable', async () => {
+    const manifest = path.join(appData, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'package.json');
+    fs.writeFileSync(manifest, JSON.stringify({ name: '@anthropic-ai/claude-code', version: '2.1.358' }));
+    expect(await new ClaudeAdapter(DEFAULT_CONFIG).detectAvailability()).toMatchObject({
+      available: true, version: '2.1.358 (Claude Code)',
+    });
+  });
+
   it('uses the classic renderer by default so the web terminal keeps scrollback', () => {
     vi.stubEnv('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', undefined);
     const launch = new ClaudeAdapter(DEFAULT_CONFIG).buildPtyLaunchConfig({ cwd: appData });
     expect(launch.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN).toBe('1');
+  });
+
+  it('resumes the chosen chat', () => {
+    const id = '271140ee-8b19-4ed9-bb4a-35fce4d34e23';
+    const build = (resume?: { kind: 'id'; id: string }) =>
+      new ClaudeAdapter(DEFAULT_CONFIG).buildPtyLaunchConfig({ cwd: appData, resume }).args;
+    expect(build({ kind: 'id', id }).slice(0, 2)).toEqual(['--resume', id]);
+    expect(build()).not.toContain('--resume');
   });
 
   it('respects an explicit user override', () => {

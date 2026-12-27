@@ -15,11 +15,28 @@ describe('workspace tabs tunnel', () => {
     return () => vi.unstubAllGlobals();
   });
 
+  it('keeps Codex UUIDs separate, clears them on workspace mismatch and accepts legacy snapshots', () => {
+    const ids = ['01234567-89ab-7abc-9def-0123456789ab', '11234567-89ab-7abc-9def-0123456789ab'];
+    const tabs = ids.map(codexConversationId => createEmptyTab('codex', 'D:/p', { codexConversationId }));
+    saveTabsState(tabs, tabs[0].id, tabs[1].id);
+    expect(restoreTabsState([], 'codex', '').tabs.map(t => t.codexConversationId)).toEqual(ids);
+    localStorage.setItem('aicli_workspace_tabs_v1', JSON.stringify({ tabs: [
+      { ...tabs[0], sessionId: 'old', workspacePath: 'D:/other' }, { cli: 'codex', workspacePath: 'D:/p' },
+    ] }));
+    expect(restoreTabsState([live('old')], 'codex', '').tabs.map(t => t.codexConversationId)).toEqual(['','']);
+  });
+
   it('restores the tunnel chosen for each tab', () => {
     const a = createEmptyTab('claude', 'D:/p', { tunnelId: 'cn-1' });
     const b = createEmptyTab('codex', 'D:/p');
     saveTabsState([a, b], a.id, null);
     expect(restoreTabsState([], 'codex', '').tabs.map((t) => t.tunnelId)).toEqual(['cn-1', '']);
+  });
+
+  it('restores the Claude chat chosen for each tab', () => {
+    const a = createEmptyTab('claude', 'D:/p', { claudeConversationId: 'c1' });
+    saveTabsState([a, createEmptyTab('claude', 'D:/p')], a.id, null);
+    expect(restoreTabsState([], 'codex', '').tabs.map((t) => t.claudeConversationId)).toEqual(['c1', '']);
   });
 
   it('trusts the tunnel a running session really uses', () => {

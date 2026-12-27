@@ -212,11 +212,17 @@ input[type="color"]::-moz-color-swatch {
   flex-wrap: nowrap;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1300px) {
   .topbar {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .topbar-right {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    min-width: 0;
   }
 }
 
@@ -1141,6 +1147,7 @@ input[type="color"]::-moz-color-swatch {
   background: var(--bg-elevated);
   color: var(--text-muted);
   font-weight: 400;
+  white-space: nowrap;
 }
 
 .statusbar-pill.warn {
@@ -2049,6 +2056,14 @@ input[type="color"]::-moz-color-swatch {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.composer-config-row .pill-trigger.ghost {
+  max-width: 280px;
+}
+
+.composer-config-row .pill-value {
+  max-width: 200px;
 }
 
 .composer-config-label {
@@ -3942,11 +3957,13 @@ body.is-resizing-col .monaco-editor {
 }
 
 .tabbar-add {
+  position: sticky;
+  right: 0;
   height: 24px;
   padding: 0 8px;
   border-radius: 6px;
   border: 1px dashed var(--border-strong);
-  background: transparent;
+  background: var(--bg-surface);
   color: var(--text-muted);
   font-size: 11px;
   cursor: pointer;
@@ -4045,3 +4062,20 @@ body.is-resizing-col .monaco-editor {
   cursor: pointer;
 }
 .terminal-unread:hover { background: var(--bg-hover); }
+
+.btn.attention-toggle { flex: none; gap: 6px; height: 24px; padding: 0 9px; font-size: 11px; }
+.attention-toggle b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.modal-card.attention-list { width: min(550px,94vw); padding: 0 16px 16px; overflow-y: auto; }
+.attention-list .modal-header { position: sticky; top: 0; background: #10151c; display: flex; align-items: center; justify-content: space-between; }
+.attention-row { display: grid; width: 100%; text-align: left; grid-template-columns: 105px 1fr; border: 1px solid #26313e; border-radius: 8px; color: inherit; padding: 12px; margin-top: 6px; background: #10151c; cursor: pointer; }
+.attention-row:hover, .attention-row:focus-visible { background: #18202a; border-color: var(--accent); }
+.attention-row small { color: #a1adba; grid-column: 2; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.attention-row[data-reason=permission] strong { color: #fbbf24; }
+.attention-row[data-reason=error] strong { color: #f87171; }
+.attention-row[data-reason=done] strong { color: var(--accent); }
+.review-diff { display: grid; grid-template-rows: auto minmax(0,1fr); grid-template-columns: minmax(0,1fr); height: 100%; }
+.review-entry { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--bg-surface); }
+.review-entry .input { flex: 1 0 125px; min-width: 0; font-size: 12px; }
+.review-entry .btn { font-size: 12px; }
+.design-inspector-head { flex-wrap: wrap; }
+.design-inspector-head .review-entry { flex: 1 0 100%; order: 1; padding: 0; }

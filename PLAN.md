@@ -715,3 +715,13 @@ Chưa chốt phạm vi triển khai. Rà tính năng có sẵn trước khi ch�
 - [ ] Tìm nội dung trên nhiều tab TUI và mở đúng vị trí kết quả.
 - [ ] Sao lưu và khôi phục cấu hình, cho xem trước thay đổi và loại trừ thông tin đăng nhập.
 - [ ] Thêm trang chẩn đoán phiên bản CLI, kết nối và lỗi gần nhất. Che dữ liệu nhạy cảm khi xuất báo cáo.
+
+## 13. Đề xuất sau khảo sát GitHub · 27/12/2026
+
+[Lộ trình từ 14 dự án GitHub](docs/kehoach/2026-12-27-lo-trinh-tu-github.md) đối chiếu các công cụ bên ngoài với các mục còn mở ở §12 và quy trình sửa web. Đợt 1 và mục 2.1, 2.2 đã triển khai. Tiếp theo là kiểm tra website sau triển khai.
+
+- [x] Đợt 1 — [Mở lại phiên Codex theo workspace](docs/superpowers/plans/2026-12-27-codex-resume.md), gom tab cần xử lý và ghi chú trên Design cùng Monaco.
+- [x] Đợt 2.1 — Quản lý phiếu theo workspace và liên kết chuỗi Gmail.
+- [x] Đợt 2.2 — Đối chiếu nhóm tệp với host và xuất danh sách đã duyệt.
+- [ ] Đợt 2.3 — Kiểm tra website sau triển khai.
+- [ ] Đợt 3 — Tìm lịch sử ba CLI, tách công việc bằng Git worktree và thử SFTP chỉ đọc.

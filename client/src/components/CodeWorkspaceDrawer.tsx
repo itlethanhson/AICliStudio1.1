@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { api, type GitChangedFile, type WorkspaceTreeEntry } from '../api';
 import { ArrowLeftRightIcon, ChevronRightIcon, EyeIcon, FileTextIcon, FolderIcon, RefreshIcon, XIcon } from './Icons';
+import { diffNote, type AddReview } from '../features/review/reviewDraft';
 import { DesignBrowserPane, type DesignPickedPayload } from './DesignBrowserPane';
 import { SplitResizer } from './SplitResizer';
 
@@ -35,6 +36,7 @@ interface CodeWorkspaceDrawerProps {
     endLine: number;
     code: string;
   }) => void;
+  addReview: AddReview;
   onSendDesignToPrompt?: (payload: DesignPickedPayload) => void;
 }
 
@@ -50,6 +52,7 @@ export default function CodeWorkspaceDrawer({
   requestedSidebarTick,
   onSendSelectionToPrompt,
   onSendDesignToPrompt,
+  addReview,
 }: CodeWorkspaceDrawerProps) {
   const [sidebarTab, setSidebarTab] = useState<'files' | 'git' | 'browser'>(requestedSidebarTab ?? 'files');
 
@@ -298,7 +301,7 @@ export default function CodeWorkspaceDrawer({
 
       <div className="ide-body">
         {sidebarTab === 'browser' ? (
-          <DesignBrowserPane onSendDesignToPrompt={onSendDesignToPrompt} />
+          <DesignBrowserPane addReview={addReview} onSendDesignToPrompt={onSendDesignToPrompt} />
         ) : (
         <>
         <aside className="ide-sidebar" style={{ width: treeOnly ? '100%' : sidebarWidth }}>
@@ -364,7 +367,9 @@ export default function CodeWorkspaceDrawer({
               ) : (
                 <Suspense fallback={<div className="empty-state" style={{ fontSize: 12 }}>Đang tải Monaco Editor...</div>}>
                   <MonacoCodeEditor
+                    key={mode + activePath}
                     mode={mode}
+                    onAnnotate={(range, text) => addReview({ ...diffNote(activePath, range, diffOriginal, content), text })}
                     language={language}
                     content={content}
                     diffOriginal={diffOriginal}

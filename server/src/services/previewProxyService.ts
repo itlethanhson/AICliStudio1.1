@@ -73,7 +73,8 @@ export const DESIGN_INSPECTOR_SCRIPT = `<script id="aicli-design-inspector">
   if (window.__aicliDesignInspectorMounted) return;
   window.__aicliDesignInspectorMounted = true;
 
-  var designMode = false;
+  // The first click can precede the iframe load event and its postMessage.
+  var designMode = window.location.hash === '#inspect';
   var highlightBox = null;
   var highlightLabel = null;
   var lastTarget = null;
@@ -121,7 +122,7 @@ export const DESIGN_INSPECTOR_SCRIPT = `<script id="aicli-design-inspector">
 
   function rgbToHex(val) {
     if (!val || val === 'transparent' || val === 'rgba(0, 0, 0, 0)') return val || '';
-    var m = val.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+    var m = val.match(/^rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/i);
     if (!m) return val;
     var toHex = function(n) { return Number(n).toString(16).padStart(2, '0'); };
     return '#' + toHex(m[1]) + toHex(m[2]) + toHex(m[3]);

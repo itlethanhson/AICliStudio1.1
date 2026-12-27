@@ -1,0 +1,34 @@
+{
+  "mode": "soak",
+  "minutes": 1,
+  "startedAt": "2026-12-27T13:31:44.579Z",
+  "samples": [
+    {
+      "minute": 1,
+      "serverRssMb": 132.5,
+      "serverCpuPct": 3.9,
+      "fakeAlive": 4,
+      "fakeRssMb": 204.9,
+      "tcpEstablished": 5,
+      "sessionsRunning": 4,
+      "reattachedPty": 0,
+      "replayKb": 100.3,
+      "ctrlC": {
+        "n": 20,
+        "p50": 3.5,
+        "p95": 16,
+        "max": 16
+      }
+    }
+  ],
+  "errors": [],
+  "ctrlC": {
+    "n": 21,
+    "p50": 3.6,
+    "p95": 16,
+    "max": 16.2
+  },
+  "rssRatioLastVsMinute2": null,
+  "node": "v24.22.3",
+  "finishedAt": "2026-12-27T13:32:53.851Z"
+}

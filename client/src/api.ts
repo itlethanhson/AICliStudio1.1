@@ -31,7 +31,7 @@ export class ApiError extends Error {
   }
 }
 
-async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   const token = getSessionToken();
   if (!token) {
     throw new Error('NO_SESSION_TOKEN');
@@ -309,6 +309,7 @@ export interface SharedContextData {
 }
 
 export interface ClaudeSettingsView {
+  latestModels?: Record<string, string>;
   path: string;
   exists: boolean;
   baseUrl: string;
@@ -440,6 +441,13 @@ export interface AgyConversationItem {
   pinned?: boolean;
   workspace?: string;
   workspacePaths?: string[];
+}
+
+export interface ClaudeConversationItem {
+  id: string;
+  title: string;
+  size: string;
+  modified: string;
 }
 
 export interface TrashedConversationItem {
@@ -713,6 +721,15 @@ export const api = {
     }),
   listAgyModels: (forceRefresh = false) =>
     apiFetch<{ models: AgyModelItem[] }>(`/api/cli/agy/models${forceRefresh ? '?refresh=1' : ''}`),
+  listCodexConversations: (workspace: string, cursor?: string, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ workspace });
+    if (cursor) params.set('cursor', cursor);
+    return apiFetch<import('@aiclistudio/shared').CodexPage>('/api/cli/codex/conversations?' + params, { signal });
+  },
+  listClaudeConversations: (workspace: string) =>
+    apiFetch<{ conversations: ClaudeConversationItem[] }>(
+      `/api/cli/claude/conversations?workspace=${encodeURIComponent(workspace)}`
+    ),
   listAgyConversations: (options?: { workspace?: string; includeAll?: boolean }) => {
     const params = new URLSearchParams();
     if (options?.workspace) params.set('workspace', options.workspace);

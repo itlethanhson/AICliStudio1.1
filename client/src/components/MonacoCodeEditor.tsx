@@ -1,3 +1,5 @@
+import { useRef, useState } from 'react';
+import type { DiffRange } from '../features/review/reviewDraft';
 import * as monaco from 'monaco-editor';
 import Editor, { DiffEditor, loader } from '@monaco-editor/react';
 import editorWorker from 'monaco-editor/editor/editor.worker.js?worker';
@@ -23,6 +25,7 @@ interface MonacoCodeEditorProps {
   content: string;
   diffOriginal: string;
   onChange: (value: string) => void;
+  onAnnotate?: (range: DiffRange, comment: string) => void;
   onSelectionChange?: (sel: { startLine: number; endLine: number; text: string } | null) => void;
 }
 
@@ -33,7 +36,11 @@ export default function MonacoCodeEditor({
   diffOriginal,
   onChange,
   onSelectionChange,
+  onAnnotate,
 }: MonacoCodeEditorProps) {
+  const side = useRef<DiffRange['side']>('modified');
+  const diff = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
+  const [comment, setComment] = useState('');
   if (mode === 'edit') {
     return (
       <Editor
@@ -74,6 +81,21 @@ export default function MonacoCodeEditor({
   }
 
   return (
+    <div className="review-diff">
+    {onAnnotate && <form className="review-entry" onSubmit={e => {
+      e.preventDefault();
+      const editor = side.current === 'original' ? diff.current?.getOriginalEditor() : diff.current?.getModifiedEditor();
+      const range = editor?.getSelection();
+      if (!range || !editor?.getModel()) return;
+      const start = range.startLineNumber;
+      const end = range.endLineNumber - Number(range.endColumn === 1 && range.endLineNumber > start);
+      onAnnotate({ side: side.current, start, end }, comment.trim());
+      setComment('');
+    }}>
+      <input className="input" aria-label="Nhận xét diff" placeholder="Chọn dòng rồi ghi nhận xét…" value={comment}
+        onChange={e => setComment(e.target.value)} />
+      <button className="btn" disabled={!comment.trim()}>Thêm nhận xét diff</button>
+    </form>}
     <DiffEditor
       height="100%"
       theme="vs-dark"
@@ -82,6 +104,9 @@ export default function MonacoCodeEditor({
       keepCurrentOriginalModel
       keepCurrentModifiedModel
       onMount={(editor) => {
+        diff.current = editor;
+        editor.getOriginalEditor().onDidFocusEditorText(() => { side.current = 'original'; });
+        editor.getModifiedEditor().onDidFocusEditorText(() => { side.current = 'modified'; });
         const models = editor.getModel();
         editor.onDidDispose(() => {
           queueMicrotask(() => {
@@ -100,5 +125,6 @@ export default function MonacoCodeEditor({
         automaticLayout: true,
       }}
     />
+    </div>
   );
 }

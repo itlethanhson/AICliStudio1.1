@@ -1,4 +1,5 @@
 import { TerminalActivity } from '../terminal/terminalActivity';
+import { normalizeWorkspacePath } from '@aiclistudio/shared';
 import type { CliId, SessionState } from '@aiclistudio/shared';
 import type { SessionInfo } from '../api';
 import type { StructuredLogCard } from '../utils/structuredLogParser';
@@ -17,6 +18,10 @@ export interface WorkspaceTab {
   viewMode: 'terminal' | 'structured';
   structuredCards: StructuredLogCard[];
   agyConversationId: string;
+  claudeConversationId: string;
+  codexConversationId: string;
+  codexError?: string;
+  reviewNotes?: import('../features/review/reviewDraft').ReviewNote[];
   tunnelId?: string;
 }
 
@@ -26,6 +31,8 @@ interface PersistedTabSnapshot {
   workspacePath: string;
   sessionId: string | null;
   agyConversationId: string;
+  claudeConversationId?: string;
+  codexConversationId?: string;
   viewMode: 'terminal' | 'structured';
   tunnelId?: string;
 }
@@ -61,6 +68,8 @@ export function createEmptyTab(
     viewMode: 'terminal',
     structuredCards: [],
     agyConversationId: '',
+    claudeConversationId: '',
+    codexConversationId: '',
     tunnelId: '',
     ...overrides,
   };
@@ -81,6 +90,8 @@ export function saveTabsState(
         workspacePath: t.workspacePath,
         sessionId: t.session && t.sessionState !== 'exited' ? t.session.sessionId : null,
         agyConversationId: t.agyConversationId,
+        claudeConversationId: t.claudeConversationId || undefined,
+        codexConversationId: t.codexConversationId || undefined,
         viewMode: t.viewMode,
         tunnelId: t.tunnelId || undefined,
       })),
@@ -126,6 +137,10 @@ export function restoreTabsState(
           session: live ?? null,
           sessionState: live ? live.state : null,
           agyConversationId: item.agyConversationId || '',
+          claudeConversationId: item.claudeConversationId || '',
+          codexConversationId: typeof item.codexConversationId === 'string' && item.workspacePath &&
+            (!live || normalizeWorkspacePath(live.workspaceRoot) === normalizeWorkspacePath(item.workspacePath))
+            ? item.codexConversationId : '',
           viewMode: item.viewMode === 'structured' ? 'structured' : 'terminal',
           // A running session knows which tunnel it really uses
           tunnelId: (live ? live.tunnelId : item.tunnelId) || '',

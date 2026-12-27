@@ -1,15 +1,14 @@
 import { TabActivity } from './components/TabActivity';
+import { maskReview, type ReviewNote } from './features/review/reviewDraft';
+import { AttentionList } from './components/AttentionList';
+import { CodexConversationSelect } from './components/CodexConversationSelect';
 import type { PromptSender, ActiveMenu, QuickSender } from './terminal/terminalSend';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CliId, PermissionMode, ReasoningEffort, SessionState } from '@aiclistudio/shared';
-import { ApiError, api, initSessionToken, type AgyAccountStatus, type AgyConversationItem, type AgyModelItem, type CheckpointStatus, type CliStatusResponse, type GitScheduleStatusView, type GitSyncStatus, type SessionInfo, type TelegramBridgeStatus, type TrashedConversationItem, type TunnelProfileView } from './api';
+import { ApiError, api, initSessionToken, type AgyAccountStatus, type AgyConversationItem, type AgyModelItem, type CheckpointStatus, type ClaudeConversationItem, type CliStatusResponse, type GitScheduleStatusView, type GitSyncStatus, type SessionInfo, type TelegramBridgeStatus, type TrashedConversationItem, type TunnelProfileView } from './api';
 import { CommandPaletteModal, type PaletteCommand } from './components/CommandPaletteModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { CliQuotaPill } from './components/CliUsagePanel';
-import { CliSettingsModal } from './components/CliSettingsModal';
-import { CheckpointTimelineModal } from './components/CheckpointTimelineModal';
-import { GitManagerModal } from './components/GitManagerModal';
-import { TelegramBridgeModal } from './components/TelegramBridgeModal';
 import { TunnelModal, buildTunnelRenewPrompt } from './components/TunnelModal';
 import {
   ClaudeBrandIcon,
@@ -34,9 +33,8 @@ import {
   XIcon,
   ZapIcon,
 } from './components/Icons';
+import { CLAUDE_MODEL_ALIASES, claudeModelLabel } from './utils/claudeModels';
 import { PillSelect, type PillOption } from './components/PillSelect';
-import { LogsModal } from './components/LogsModal';
-import { SharedContextModal } from './components/SharedContextModal';
 import { SmartPromptComposer } from './components/SmartPromptComposer';
 import { SplitResizer } from './components/SplitResizer';
 import { StructuredLogPanel } from './components/StructuredLogPanel';
@@ -57,6 +55,13 @@ import {
 import { appendStructuredChunk, appendUserPromptCard, type StructuredLogCard } from './utils/structuredLogParser';
 
 const CodeWorkspaceDrawer = lazy(() => import('./components/CodeWorkspaceDrawer'));
+const CliSettingsModal = lazy(() => import('./components/CliSettingsModal').then(m => ({ default: m.CliSettingsModal })));
+const CheckpointTimelineModal = lazy(() => import('./components/CheckpointTimelineModal').then(m => ({ default: m.CheckpointTimelineModal })));
+const GitManagerModal = lazy(() => import('./components/GitManagerModal').then(m => ({ default: m.GitManagerModal })));
+const TelegramBridgeModal = lazy(() => import('./components/TelegramBridgeModal').then(m => ({ default: m.TelegramBridgeModal })));
+const LogsModal = lazy(() => import('./components/LogsModal').then(m => ({ default: m.LogsModal })));
+const SharedContextModal = lazy(() => import('./components/SharedContextModal').then(m => ({ default: m.SharedContextModal })));
+const WebProjectModal = lazy(() => import('./components/WebProjectModal'));
 
 const IDE_WIDTH_PCT_KEY = 'aiclistudio:ide-width-pct';
 const IDE_SIDE_KEY = 'aiclistudio:ide-side';
@@ -132,6 +137,12 @@ function formatBytesClient(bytes: number): string {
   return `${gb.toFixed(2)} GB`;
 }
 
+function selectedConversation(tab: WorkspaceTab, cli: CliId) {
+  if (cli === 'codex') return tab.codexConversationId;
+  if (cli === 'claude') return tab.claudeConversationId;
+  return cli === 'agy' ? tab.agyConversationId : '';
+}
+
 const CLI_LABELS: Record<string, string> = {
   codex: 'Codex',
   claude: 'Claude',
@@ -205,6 +216,9 @@ export function App() {
   const viewMode = activeTab.viewMode;
   const structuredCards = activeTab.structuredCards;
   const agyConversationId = activeTab.agyConversationId;
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const launching = useRef(new Set<string>());
 
   const updateTab = useCallback(
     (tabId: string, updater: Partial<WorkspaceTab> | ((prev: WorkspaceTab) => WorkspaceTab)) => {
@@ -233,7 +247,12 @@ export function App() {
     [activeTab.id, updateTab]
   );
   const setWorkspacePath = useCallback(
-    (nextPath: string) => updateTab(activeTab.id, { workspacePath: nextPath }),
+    (nextPath: string) =>
+      updateTab(activeTab.id, (prev) =>
+        prev.workspacePath === nextPath
+          ? prev
+          : { ...prev, workspacePath: nextPath, reviewNotes: undefined, claudeConversationId: '', codexConversationId: '', codexError: undefined }
+      ),
     [activeTab.id, updateTab]
   );
   const setSession = useCallback(
@@ -302,6 +321,8 @@ export function App() {
   const [showSharedContext, setShowSharedContext] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
   const [showGitManager, setShowGitManager] = useState(false);
+  const [showWebProject, setShowWebProject] = useState<false | 'project' | 'draft'>(false);
+  const [showAttention, setShowAttention] = useState(false);
   const [showCodePane, setShowCodePane] = useState(false);
   const [ideWidthPct, setIdeWidthPct] = useState<number>(loadIdeWidthPct);
   const [ideSide, setIdeSide] = useState<'left' | 'right'>(loadIdeSide);
@@ -405,15 +426,18 @@ export function App() {
   const [agyAccount, setAgyAccount] = useState<AgyAccountStatus | null>(null);
   const lastAgyRefreshRef = useRef<number>(0);
   const [agyConversations, setAgyConversations] = useState<AgyConversationItem[]>([]);
+  const [claudeConversations, setClaudeConversations] = useState<Record<string, ClaudeConversationItem[]>>({});
   const [filterConvByWorkspace, setFilterConvByWorkspace] = useState(true);
   const [cliModels, setCliModels] = useState<{ codex: string; claude: string }>({ codex: '', claude: '' });
 
+  const [latestClaudeModels, setLatestClaudeModels] = useState<Record<string, string>>({});
   const [codexModels, setCodexModels] = useState<string[]>([]);
   const refreshCliModels = useCallback(() => {
     api
       .getCliSettings()
       .then((s) => {
         setCodexModels(s.codex.models ?? []);
+        setLatestClaudeModels(s.claude.latestModels ?? {});
         setCliModels({
           codex: s.codex.model || '',
           claude: s.claude.model || '',
@@ -435,8 +459,16 @@ export function App() {
     const timers = structuredFlushTimersRef.current;
     return () => { timers.forEach(id => window.clearTimeout(id)); timers.clear(); };
   }, []);
-  const [composerDraftInjection, setComposerDraftInjection] = useState<{ id: number; text: string } | null>(null);
+  const [composerDraftInjection, setComposerDraftInjection] = useState<{
+    id: number; text: string; sessionId: string; sensitive?: boolean;
+  } | null>(null);
   const draftInjectSeqRef = useRef(0);
+  const injectDraft = (text: string, sensitive = false) => {
+    if (!session) return;
+    setComposerDraftInjection({ id: ++draftInjectSeqRef.current, text, sensitive, sessionId: session.sessionId });
+  };
+  const changeReview = (reviewNotes: ReviewNote[]) => updateTab(activeTab.id, tab =>
+    tab.workspacePath === workspacePath ? { ...tab, reviewNotes } : tab);
   const [dueGitSchedule, setDueGitSchedule] = useState<GitScheduleStatusView | null>(null);
   const [dueGitCommitDraft, setDueGitCommitDraft] = useState('');
   const [dueGitBusy, setDueGitBusy] = useState(false);
@@ -504,8 +536,9 @@ export function App() {
     }
     setTokenReady(true);
 
-    Promise.all([api.getConfig(), api.getCliStatus(), api.listSessions()])
-      .then(([cfg, status, sessRes]) => {
+    const loadStatus = api.getCliStatus();
+    const restore = Promise.all([api.getConfig(), api.listSessions()])
+      .then(([cfg, sessRes]) => {
         setRecentWorkspaces(cfg.recentWorkspaces);
         if (cfg.recentWorkspaces[0]) setWorkspacePath(cfg.recentWorkspaces[0]);
         if (cfg.defaultCli) {
@@ -524,13 +557,8 @@ export function App() {
           setAgyModel(cfg.defaultAgyModel);
           localStorage.setItem('aicli_agy_model', cfg.defaultAgyModel);
         }
-        setCliStatus(status);
         refreshCliModels();
-    api.getTelegramStatus().then(setTelegramStatus).catch(() => {});
-        if (status.agy?.available) {
-          api.getAgyAccount().then(setAgyAccount).catch(() => {});
-          api.listAgyModels().then((r) => setAgyModels(r.models)).catch(() => {});
-        }
+        api.getTelegramStatus().then(setTelegramStatus).catch(() => {});
         const restored = restoreTabsState(
           sessRes.sessions,
           cfg.defaultCli || (localStorage.getItem('aicli_selected_cli') as CliId) || 'codex',
@@ -540,6 +568,14 @@ export function App() {
         setActiveTabId(restored.activeTabId);
         setSplitTabId(restored.splitTabId);
         tabsInitializedRef.current = true;
+      });
+    Promise.all([restore, loadStatus])
+      .then(([, status]) => {
+        setCliStatus(status);
+        if (status.agy?.available) {
+          api.getAgyAccount().then(setAgyAccount).catch(() => {});
+          api.listAgyModels().then((r) => setAgyModels(r.models)).catch(() => {});
+        }
       })
       .catch((err) => {
         setAuthError(
@@ -738,6 +774,11 @@ export function App() {
   const handleCliChange = async (next: CliId) => {
     const wasActive = Boolean(session && sessionState !== 'exited');
     const changed = next !== selectedCli;
+    if (wasActive && changed && next === 'codex' && activeTab.codexConversationId) {
+      // Keep the visible CLI and its preferences in sync with the original PTY until resume succeeds.
+      await handleRestart(undefined, false, next);
+      return;
+    }
     setSelectedCli(next);
     localStorage.setItem('aicli_selected_cli', next);
     await api.savePreferences({ cli: next }).catch(() => {});
@@ -761,36 +802,70 @@ export function App() {
     return { cols, rows };
   };
 
-  const handleStart = async (skipHandoff = false) => {
-    if (missingTunnel(activeTab)) return;
-    if (!workspacePath) {
+  const reportCodexError = (tab: WorkspaceTab, id: string, error: unknown) => {
+    const missing = error instanceof ApiError && error.code === 'CODEX_CONVERSATION_NOT_FOUND';
+    updateTab(tab.id, current => current.workspacePath !== tab.workspacePath ? current : {
+      ...current,
+      codexConversationId: missing && current.codexConversationId === id ? '' : current.codexConversationId,
+      codexError: missing ? 'Phiên Codex không còn trong workspace hoặc tài khoản này. Hãy chọn lại.'
+        : 'Chưa mở được Codex. Kiểm tra CLI, tài khoản và đường hầm rồi thử lại.',
+    });
+  };
+
+  const handleStart = async (skipHandoff = false, tab = activeTab, openInNewTab?: string) => {
+    if (missingTunnel(tab) || launching.current.has(tab.id)) return;
+    if (!tab.workspacePath) {
       setShowPicker(true);
       return;
     }
     setBannerMsg(null);
-    const activeConv = skipHandoff ? '' : agyConversationId;
-
-    setTakenOver(false);
-    setStructuredCards([]);
-    pendingStructuredByTabRef.current.delete(activeTab.id);
+    const activeConv = skipHandoff ? '' : openInNewTab ?? selectedConversation(tab, tab.cli);
+    launching.current.add(tab.id);
+    updateTab(tab.id, { codexError: undefined });
     try {
-      const activeModel = selectedCli === 'agy' ? agyModel : (selectedCliModels[selectedCli] || '');
+      const activeModel = tab.cli === 'agy' ? agyModel : (selectedCliModels[tab.cli] || '');
       const initDims = estimateInitialTerminalDims();
-      const res = await api.createSession(selectedCli, workspacePath, initDims.cols, initDims.rows, {
+      const res = await api.createSession(tab.cli, tab.workspacePath, initDims.cols, initDims.rows, {
         model: activeModel || undefined,
         permissionMode,
         reasoningEffort,
-        conversationId: selectedCli === 'agy' && activeConv ? activeConv : undefined,
-        tunnelId: activeTab.tunnelId || undefined,
+        conversationId: activeConv || undefined,
+        tunnelId: tab.tunnelId || undefined,
       });
-      setSession(res.session);
-      setSessionState(res.session.state);
+      const current = tabsRef.current.find(t => t.id === tab.id);
+      if (!current || current.cli !== tab.cli || current.workspacePath !== tab.workspacePath ||
+          current.session?.sessionId !== tab.session?.sessionId || current.tunnelId !== tab.tunnelId ||
+          selectedConversation(current, tab.cli) !== selectedConversation(tab, tab.cli)) {
+        await api.killSession(res.session.sessionId).catch(() => {});
+        return;
+      }
+      const started = { session: res.session, sessionState: res.session.state, takenOver: false, controllerReady: false };
+      if (openInNewTab !== undefined) {
+        const fresh = createEmptyTab('codex', tab.workspacePath, { ...started, tunnelId: tab.tunnelId, codexConversationId: openInNewTab });
+        setTabs(prev => [...prev, fresh]);
+        if (activeTabIdRef.current === tab.id) setActiveTabId(fresh.id);
+      } else {
+        pendingStructuredByTabRef.current.delete(tab.id);
+        updateTab(tab.id, { ...started, structuredCards: [] });
+      }
     } catch (err) {
+      if (tab.cli === 'codex') reportCodexError(tab, activeConv, err);
       pendingHandoffPromptRef.current = null;
       setInfoMsg(null);
       setBannerMsg(`Không thể khởi tạo phiên PTY: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      launching.current.delete(tab.id);
     }
   };
+
+  const codexPicker = (tab: WorkspaceTab, running: boolean) => (
+    <CodexConversationSelect key={tab.id + tab.workspacePath} workspace={tab.workspacePath}
+      value={tab.codexConversationId} disabled={restarting || (running && missingTunnel(tab))} running={running}
+      onChange={id => {
+        if (running) void handleStart(false, tab, id);
+        else updateTab(tab.id, { codexConversationId: id, codexError: undefined });
+      }} />
+  );
 
   const handlePermissionChange = async (next: PermissionMode) => {
     if (next === 'full-access' && permissionMode !== 'full-access') {
@@ -941,8 +1016,7 @@ export function App() {
               label: ef.label,
               active: agyModel === single.id && reasoningEffort === ef.value,
               onSelect: () => {
-                void handleEffortChange(ef.value);
-                void handleModelChange(single.id, 'agy');
+                void handleModelChange(single.id, 'agy', ef.value);
               },
             })),
           };
@@ -987,20 +1061,38 @@ export function App() {
           label: ef.label,
           active: getActiveModelForCli('codex') === item.value && reasoningEffort === ef.value,
           onSelect: () => {
-            void handleEffortChange(ef.value);
-            void handleModelChange(item.value, 'codex');
+            void handleModelChange(item.value, 'codex', ef.value);
           },
         })),
       }));
     }
     if (cli === 'claude') {
-      return [
-        { value: '', label: 'Model', icon: <ClaudeBrandIcon size={13} />, toneClass: 'model-tone-default' },
-        { value: 'opus', label: 'Opus', icon: <ClaudeBrandIcon size={13} />, toneClass: 'model-tone-claude', group: 'Claude' },
-        { value: 'fable', label: 'Fable', icon: <ClaudeBrandIcon size={13} />, toneClass: 'model-tone-claude', group: 'Claude' },
-        { value: 'sonnet', label: 'Sonnet', icon: <ClaudeBrandIcon size={13} />, toneClass: 'model-tone-claude', group: 'Claude' },
-        { value: 'haiku', label: 'Haiku', icon: <ClaudeBrandIcon size={13} />, toneClass: 'model-tone-claude', group: 'Claude' },
+      const claudeList = [
+        {
+          value: '',
+          label: cliModels.claude ? `Mặc định · ${claudeModelLabel(cliModels.claude, latestClaudeModels)}` : 'Mặc định',
+          icon: <ClaudeBrandIcon size={13} />,
+          toneClass: 'model-tone-default',
+        },
+        ...CLAUDE_MODEL_ALIASES.map((alias) => ({
+          value: alias,
+          label: claudeModelLabel(alias, latestClaudeModels),
+          icon: <ClaudeBrandIcon size={13} />,
+          toneClass: 'model-tone-claude',
+          group: 'Claude',
+        })),
       ];
+      return claudeList.map((item) => ({
+        ...item,
+        subOptions: EFFORT_OPTIONS.map((ef) => ({
+          key: `${item.value || 'default'}-${ef.value}`,
+          label: ef.label,
+          active: getActiveModelForCli('claude') === item.value && reasoningEffort === ef.value,
+          onSelect: () => {
+            void handleModelChange(item.value, 'claude', ef.value);
+          },
+        })),
+      }));
     }
     const customModels = cliStatus?.[cli]?.models ?? [];
     const mappedCustom = customModels.map((m) => {
@@ -1024,10 +1116,15 @@ export function App() {
   const getActiveModelForCli = (cli: CliId): string =>
     cli === 'agy' ? agyModel : (selectedCliModels[cli] || '');
 
-  const handleModelChange = async (next: string, targetCli: CliId = selectedCli) => {
+  const handleModelChange = async (
+    next: string,
+    targetCli: CliId = selectedCli,
+    nextEffort: ReasoningEffort = reasoningEffort
+  ) => {
     const wasActive = Boolean(session && sessionState !== 'exited');
     const prevModel = getActiveModelForCli(targetCli);
-    const changed = next !== prevModel;
+    const changed = next !== prevModel || nextEffort !== reasoningEffort;
+    if (nextEffort !== reasoningEffort) void handleEffortChange(nextEffort);
     if (targetCli === 'agy') {
       setAgyModel(next);
       localStorage.setItem('aicli_agy_model', next);
@@ -1042,7 +1139,7 @@ export function App() {
       }
     }
     if (wasActive && changed && targetCli === selectedCli) {
-      void handleRestart(undefined, false, targetCli, undefined, next);
+      void handleRestart(undefined, false, targetCli, undefined, next, nextEffort);
     }
   };
 
@@ -1066,7 +1163,8 @@ export function App() {
     skipHandoff = false,
     overrideCli?: CliId,
     overridePermissionMode?: PermissionMode,
-    overrideModel?: string
+    overrideModel?: string,
+    targetEffort: ReasoningEffort = reasoningEffort
   ) => {
     if (restarting) return;
     if (!workspacePath) {
@@ -1080,7 +1178,7 @@ export function App() {
       ? ''
       : overrideConversationId !== undefined
         ? overrideConversationId
-        : agyConversationId;
+        : selectedConversation(activeTab, targetCli);
     if (missingTunnel(activeTab)) {
       setShowTunnelModal(true);
       return;
@@ -1089,10 +1187,13 @@ export function App() {
     setBannerMsg(null);
 
     try {
-      setTakenOver(false);
-      setStructuredCards([]);
-      pendingStructuredByTabRef.current.delete(activeTab.id);
-      if (session) {
+      const keepUntilStarted = targetCli === 'codex' && Boolean(targetConv);
+      if (!keepUntilStarted) {
+        setTakenOver(false);
+        setStructuredCards([]);
+        pendingStructuredByTabRef.current.delete(activeTab.id);
+      }
+      if (session && !keepUntilStarted) {
         await api.killSession(session.sessionId).catch(() => {});
         setSession(null);
         setSessionState(null);
@@ -1102,15 +1203,32 @@ export function App() {
       const res = await api.createSession(targetCli, workspacePath, initDims.cols, initDims.rows, {
         model: targetModel || undefined,
         permissionMode: targetPerm,
-        reasoningEffort,
-        conversationId: targetCli === 'agy' && targetConv ? targetConv : undefined,
+        reasoningEffort: targetEffort,
+        conversationId: targetConv || undefined,
         tunnelId: activeTab.tunnelId || undefined,
       });
+      if (keepUntilStarted) {
+        const current = tabsRef.current.find(t => t.id === activeTab.id);
+        if (!current || current.workspacePath !== workspacePath || current.session?.sessionId !== session?.sessionId ||
+            current.cli !== activeTab.cli || current.codexConversationId !== activeTab.codexConversationId ||
+            current.tunnelId !== activeTab.tunnelId) {
+          await api.killSession(res.session.sessionId).catch(() => {});
+          return;
+        }
+        pendingStructuredByTabRef.current.delete(activeTab.id);
+        updateTab(activeTab.id, { cli: targetCli, structuredCards: [], dims: null, codexError: undefined });
+        if (targetCli !== activeTab.cli) {
+          try { localStorage.setItem('aicli_selected_cli', targetCli); } catch { /* storage may be disabled */ }
+          void api.savePreferences({ cli: targetCli }).catch(() => {});
+        }
+        if (session) void api.killSession(session.sessionId).catch(() => {});
+      }
       setSession(res.session);
       setSessionState(res.session.state);
     } catch (err) {
       pendingHandoffPromptRef.current = null;
       setInfoMsg(null);
+      if (targetCli === 'codex') reportCodexError(activeTab, targetConv, err);
       setBannerMsg(`Không thể khởi động lại phiên PTY: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setRestarting(false);
@@ -1122,6 +1240,46 @@ export function App() {
     if (isSessionActive && selectedCli === 'agy') {
       void handleRestart(nextConvId);
     }
+  };
+
+  const handleClaudeConversationChange = (tab: WorkspaceTab, nextConvId: string) => {
+    setActiveTabId(tab.id);
+    updateTab(tab.id, { claudeConversationId: nextConvId });
+    if (tab.id === activeTab.id && session && sessionState !== 'exited') {
+      void handleRestart(nextConvId);
+    }
+  };
+
+  const renderClaudeConversationSelect = (tab: WorkspaceTab, label: string) => {
+    const items = claudeConversations[tab.workspacePath] ?? [];
+    const selected = tab.claudeConversationId;
+    return (
+      <PillSelect
+        icon={<FileTextIcon size={12} />}
+        label={label}
+        value={selected}
+        options={[
+          { value: '', label: 'Phiên mới' },
+          // The list may still be loading right after a page reload
+          ...(selected && !items.some((c) => c.id === selected)
+            ? [{ value: selected, label: `[Claude] ${selected.slice(0, 8)}` }]
+            : []),
+          ...items.map((c) => ({
+            value: c.id,
+            label: `[Claude] ${c.title}`,
+            group: 'Phiên Claude của workspace',
+            description: `${c.size} · ${c.modified}`,
+          })),
+        ]}
+        disabled={restarting}
+        variant="ghost"
+        searchable
+        searchPlaceholder="Tìm phiên Claude..."
+        title="Chọn phiên Claude đã lưu của workspace này để mở lại"
+        onOpen={() => refreshClaudeConversations(tab.workspacePath)}
+        onChange={(next) => handleClaudeConversationChange(tab, next)}
+      />
+    );
   };
 
   const handleOpenConvRename = (id: string) => {
@@ -1450,6 +1608,11 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [workspacePath, tabs, codeDrawerTabRequest.tab]);
 
+  // With many tabs open the active one can sit outside the scrolled tab bar.
+  useEffect(() => {
+    document.querySelector('.tabbar-item.active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [activeTabId]);
+
   const conversationRequest = useRef(0);
   const refreshAgyConversations = useCallback(() => {
     const request = ++conversationRequest.current;
@@ -1474,6 +1637,34 @@ export function App() {
       conversationRequest.current++;
     };
   }, [tokenReady, cliStatus?.agy?.available, workspacePath, filterConvByWorkspace]);
+
+  const refreshClaudeConversations = useCallback(
+    (workspace: string) => {
+      if (!tokenReady || !workspace) return;
+      api
+        .listClaudeConversations(workspace)
+        .then(({ conversations }) => {
+          setClaudeConversations((prev) => ({ ...prev, [workspace]: conversations }));
+          // Forget chats that were deleted, otherwise `claude --resume` exits with an error
+          const ids = new Set(conversations.map((c) => c.id));
+          setTabs((prev) =>
+            prev.some((t) => t.workspacePath === workspace && t.claudeConversationId && !ids.has(t.claudeConversationId))
+              ? prev.map((t) =>
+                  t.workspacePath === workspace && t.claudeConversationId && !ids.has(t.claudeConversationId)
+                    ? { ...t, claudeConversationId: '' }
+                    : t
+                )
+              : prev
+          );
+        })
+        .catch(() => {});
+    },
+    [tokenReady]
+  );
+
+  useEffect(() => {
+    if (selectedCli === 'claude') refreshClaudeConversations(workspacePath);
+  }, [selectedCli, workspacePath, sessionState, refreshClaudeConversations]);
 
   useEffect(() => {
     refreshTrashedConvs();
@@ -1631,6 +1822,23 @@ export function App() {
         run: () => setShowPicker(true),
       },
       {
+        id: 'attention',
+        category: 'Tools',
+        label: 'Cần xử lý',
+        keywords: 'permission error done attention mất kết nối',
+        icon: <FolderIcon size={13} />,
+        run: () => setShowAttention(true),
+      },
+      {
+        id: 'modal-web-project',
+        category: 'Tools',
+        label: 'Dự án web · Host và Gmail',
+        keywords: 'ftp filezilla gmail deploy fix',
+        disabled: !workspacePath,
+        icon: <FolderIcon size={13} />,
+        run: () => setShowWebProject('project'),
+      },
+      {
         id: 'modal-cli-settings',
         category: 'Settings',
         label: 'Mở Cài đặt API & Tài khoản CLI',
@@ -1671,6 +1879,7 @@ export function App() {
       cliDisplayNameForPalette,
       activeCliInfo?.available,
       selectedCli,
+      activeTab,
       session,
     ]
   );
@@ -1750,7 +1959,14 @@ export function App() {
         <div className="topbar-right">
           {isSessionActive && (
             <>
-              {cliStatus?.agy?.available && (
+              {selectedCli === 'claude' && (
+                <>
+                  {renderClaudeConversationSelect(activeTab, 'Chat')}
+                  <span className="divider-v" />
+                </>
+              )}
+              {selectedCli === 'codex' && codexPicker(activeTab, true)}
+              {selectedCli !== 'claude' && selectedCli !== 'codex' && cliStatus?.agy?.available && (
                 <>
                   <PillSelect
                     icon={<FileTextIcon size={12} />}
@@ -1897,6 +2113,10 @@ export function App() {
           >
             <span>Git</span>
           </button>
+          <button className="btn btn-icon-mini" style={{ height: 30, padding: '0 10px', fontSize: 12 }} disabled={!workspacePath}
+            onClick={() => setShowWebProject('project')} title="Dự án web · FileZilla, Gmail và quy trình đưa web lên host">
+            <FolderIcon size={13} /> Dự án web
+          </button>
 
           <button
             className="btn btn-icon-mini"
@@ -2024,6 +2244,15 @@ export function App() {
             + Tab
           </button>
         </div>
+        {workspacePath && <button type="button" className="btn attention-toggle" onClick={() => setShowWebProject('draft')}>
+          Bản nháp <b>{activeTab.reviewNotes?.length ?? 0}</b>
+        </button>}
+        <AttentionList tabs={tabs} active={activeTab.id} open={showAttention} onOpen={setShowAttention}
+          onPick={id => {
+            if (!tabsRef.current.some(t => t.id === id)) return;
+            if (splitTabId === id) setSplitTabId(activeTab.id);
+            setActiveTabId(id);
+          }} />
 
         <button
           type="button"
@@ -2064,6 +2293,10 @@ export function App() {
       )}
       */}
 
+      {activeTab.codexError && <div className="banner error" role="alert">
+        {activeTab.codexError}
+        <button className="btn btn-icon-mini" onClick={() => updateTab(activeTab.id, { codexError: undefined })}>Đóng</button>
+      </div>}
       <main className="terminal-stage">
         <div
           ref={workspaceSplitRef}
@@ -2219,7 +2452,8 @@ export function App() {
                           const lines = raw.split(/\r?\n/).filter((l) => l.trim());
                           return lines.slice(-20).join('\n');
                         }}
-                        externalDraftInjection={tab.id === activeTab.id ? composerDraftInjection : null}
+                        externalDraftInjection={tab.session.sessionId === composerDraftInjection?.sessionId ? composerDraftInjection : null}
+                        onDraftInserted={id => setComposerDraftInjection(prev => prev?.id === id ? null : prev)}
                         menu={menu}
                         onRequestUndo={(st) => {
                           setActiveTabId(tab.id);
@@ -2266,7 +2500,7 @@ export function App() {
                                 label="Model"
                                 value={getActiveModelForCli(tab.cli)}
                                 options={getModelOptionsForCli(tab.cli)}
-                                onOpen={tab.cli === 'codex' ? refreshCliModels : undefined}
+                                onOpen={tab.cli === 'codex' || tab.cli === 'claude' ? refreshCliModels : undefined}
                                 disabled={restarting}
                                 variant="ghost"
                                 placement="up"
@@ -2314,6 +2548,8 @@ export function App() {
                         <div className="launch-config-grid">
                           <div className="launch-config-item full">
                             <div className="launch-conv-row">
+                              {tab.cli === 'codex' ? codexPicker(tab, false) : tab.cli === 'claude' ? renderClaudeConversationSelect(tab, 'Phiên chat') : (
+                              <>
                               <PillSelect
                                 icon={<FileTextIcon size={12} />}
                                 label="Phiên chat"
@@ -2431,6 +2667,8 @@ export function App() {
                                   )}
                                 </div>
                               )}
+                              </>
+                              )}
                             </div>
                           </div>
 
@@ -2456,7 +2694,7 @@ export function App() {
                               label="Model"
                               value={getActiveModelForCli(tab.cli)}
                               options={getModelOptionsForCli(tab.cli)}
-                              onOpen={tab.cli === 'codex' ? refreshCliModels : undefined}
+                              onOpen={tab.cli === 'codex' || tab.cli === 'claude' ? refreshCliModels : undefined}
                               disabled={restarting}
                               variant="ghost"
                               menuMaxHeight="min(230px, 36vh)"
@@ -2640,7 +2878,7 @@ export function App() {
                             className="btn btn-primary btn-sm"
                             onClick={() => {
                               setActiveTabId(tab.id);
-                              void handleStart();
+                              void handleStart(false, tab);
                             }}
                             disabled={!tabCliInfo?.available || !tab.workspacePath || missingTunnel(tab)}
                           >
@@ -2690,6 +2928,8 @@ export function App() {
                 }
               >
                 <CodeWorkspaceDrawer
+                  key={workspacePath}
+                  addReview={note => changeReview([...(activeTab.reviewNotes ?? []), note])}
                   workspacePath={workspacePath}
                   style={ideTreeOnly ? { width: `${ideTreeOnlyWidthPx}px`, flexShrink: 0 } : { width: `${ideWidthPct}%` }}
                   ideSide={ideSide}
@@ -2699,12 +2939,10 @@ export function App() {
                   requestedSidebarTab={codeDrawerTabRequest.tab}
                   requestedSidebarTick={codeDrawerTabRequest.tick}
                   onSendSelectionToPrompt={({ filePath, startLine, endLine, code }) => {
-                    draftInjectSeqRef.current += 1;
                     const text = `@${filePath}#L${startLine}-L${endLine} Kiểm tra đoạn code này:\n\`\`\`\n${code}\n\`\`\``;
-                    setComposerDraftInjection({ id: draftInjectSeqRef.current, text });
+                    injectDraft(maskReview(text), true);
                   }}
                   onSendDesignToPrompt={(picked) => {
-                    draftInjectSeqRef.current += 1;
                     const text = [
                       `[Design Inspect @ ${picked.viewport.width}px | ${picked.url}]`,
                       `- Selector: \`${picked.selector}\``,
@@ -2712,7 +2950,7 @@ export function App() {
                       `- HTML:\n\`\`\`html\n${picked.outerHTML}\n\`\`\``,
                       'Yêu cầu sửa: ',
                     ].join('\n');
-                    setComposerDraftInjection({ id: draftInjectSeqRef.current, text });
+                    injectDraft(maskReview(text), true);
                   }}
                   onClose={() => setShowCodePane(false)}
                 />
@@ -2839,7 +3077,7 @@ export function App() {
             {selectedCli === 'agy'
               ? splitModelEffort(agyModels.find((m) => m.id === agyModel)?.label || agyModel || 'Mặc định').base
               : selectedCli === 'claude'
-                ? cliModels.claude || 'Mặc định'
+                ? claudeModelLabel(selectedCliModels.claude || cliModels.claude, latestClaudeModels) || 'Mặc định'
                 : selectedCliModels[selectedCli] || (selectedCli === 'codex' && cliModels.codex) || 'Mặc định'}
           </span>
           {(selectedCli === 'claude' || selectedCli === 'codex') && tokenReady && (
@@ -3532,6 +3770,17 @@ export function App() {
         />
       )}
 
+      <Suspense fallback={<div className="modal-backdrop" role="status">Đang mở…</div>}>
+      {showWebProject && workspacePath && (
+        <WebProjectModal key={activeTab.id + workspacePath} workspace={workspacePath}
+          session={activeTab.session ? { cli: activeTab.session.cli, sessionId: activeTab.session.sessionId } : undefined}
+          notes={activeTab.reviewNotes ?? []} change={changeReview} showDraft={showWebProject === 'draft'}
+          insert={session && activeTab.controllerReady && !activeTab.takenOver ? text => {
+            injectDraft(text, true);
+            setShowWebProject(false);
+          } : undefined}
+          onClose={() => setShowWebProject(false)} />
+      )}
       {showSharedContext && workspacePath && (
         <SharedContextModal
           workspacePath={workspacePath}
@@ -3563,7 +3812,7 @@ export function App() {
         <GitManagerModal
           workspacePath={workspacePath}
           onAskAiAboutConflict={(prompt) => {
-            setComposerDraftInjection({ id: Date.now(), text: prompt });
+            injectDraft(prompt);
             setShowGitManager(false);
           }}
           onSelectWorkspace={(nextPath) => {
@@ -3638,6 +3887,7 @@ export function App() {
           onClose={() => setShowTelegramModal(false)}
         />
       )}
+      </Suspense>
     </div>
   );
 }
