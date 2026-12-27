@@ -1,4 +1,4 @@
-import type { CliQuotaWindow, CliUsageView, CliId, PermissionMode, ReasoningEffort, SessionState } from '@aiclistudio/shared';
+import type { AuditReport, CliQuotaWindow, CliUsageView, CliId, PermissionMode, ReasoningEffort, SessionState } from '@aiclistudio/shared';
 
 const TOKEN_STORAGE_KEY = 'aiclistudio_session_token';
 
@@ -1226,6 +1226,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  tokenAudit: (workspace: string) => apiFetch<AuditReport>('/api/token-audit?workspace=' + encodeURIComponent(workspace)),
+  trackPredict: (workspace: string | undefined, event: 'shown'|'cached'|'accepted') => {
+    if (workspace) void apiFetch('/api/token-audit/predict', { method: 'POST', body: JSON.stringify({ workspace, event }) }).catch(() => {});
+  },
   predictPrompt: (
     payload: {
       prefixText: string;

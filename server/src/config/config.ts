@@ -43,7 +43,7 @@ export const BASE_ENV_WHITELIST = [
 ] as const;
 
 export const DEFAULT_CONFIG: AppConfig = {
-  port: Number(process.env.AICLI_PORT) || 3456,
+  port: Number(process.env.AICLI_PORT) || 7777,
   host: '127.0.0.1',
   autoOpenBrowser: true,
   recentWorkspaces: [],
@@ -67,6 +67,8 @@ export function loadConfig(): AppConfig {
     return {
       ...DEFAULT_CONFIG,
       ...raw,
+      // config.json is shared by every AICliStudio copy on this machine, so its port is ignored
+      port: DEFAULT_CONFIG.port,
       host: '127.0.0.1', // Force localhost binding by default
       recentWorkspaces: Array.isArray(raw.recentWorkspaces) ? raw.recentWorkspaces : [],
       allowedRoots: Array.isArray(raw.allowedRoots) ? raw.allowedRoots : [],

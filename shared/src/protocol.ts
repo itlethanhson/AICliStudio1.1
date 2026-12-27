@@ -179,3 +179,32 @@ export function normalizeWorkspacePath(raw: string): string {
 export * from './permissionMenu.js';
 export type * from './webProject.js';
 export type * from './codexConversations.js';
+
+export interface AuditRow {
+  day: string;
+  cli: 'codex' | 'claude';
+  session: string;
+  model: string;
+  calls: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  peakInput: number;
+  spikes: number;
+  repeats: number;
+  repeatedReads: number;
+  repeatedPrompts: number;
+  repeatedContext: number;
+  repeatedEstimate: number;
+  largeTools: number;
+  toolEstimate: number;
+}
+export interface AuditReport {
+  rows: AuditRow[];
+  predict: { day: string; attempts: number; shown: number; accepted: number; cached: number }[];
+  today: string;
+  since: string;
+  skipped: number;
+  enabled: boolean;
+}

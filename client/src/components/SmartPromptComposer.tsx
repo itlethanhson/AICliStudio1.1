@@ -949,6 +949,7 @@ export function SmartPromptComposer({
         )
         .then((res) => {
           if (controller.signal.aborted) return;
+          if (res?.suggestion?.trim()) api.trackPredict(workspacePath, res.source === 'cache' ? 'cached' : 'shown');
           setPredictSuggestion(res?.suggestion?.trim() || '');
         })
         .catch(() => {
@@ -3133,6 +3134,7 @@ export function SmartPromptComposer({
               if (quickBarConfig.enablePromptPredict && predictSuggestion && !(e.nativeEvent as KeyboardEvent).isComposing) {
                 if (e.key === 'Tab') {
                   e.preventDefault();
+                  api.trackPredict(workspacePath, 'accepted');
                   const merged = mergePredictedText(text, predictSuggestion);
                   setText(merged);
                   setPredictInput('');

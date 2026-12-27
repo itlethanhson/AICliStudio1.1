@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { AuthService } from '../../server/src/security/auth.js';
 
 describe('AuthService', () => {
-  const auth = new AuthService(3456, 'test-secret-token-0123456789abcdef');
+  const auth = new AuthService(7777, 'test-secret-token-0123456789abcdef');
 
   it('validates Host header strictly (anti-DNS rebinding)', () => {
-    expect(auth.isValidHost('127.0.0.1:3456')).toBe(true);
-    expect(auth.isValidHost('localhost:3456')).toBe(true);
-    expect(auth.isValidHost('evil.com:3456')).toBe(false);
+    expect(auth.isValidHost('127.0.0.1:7777')).toBe(true);
+    expect(auth.isValidHost('localhost:7777')).toBe(true);
+    expect(auth.isValidHost('evil.com:7777')).toBe(false);
     expect(auth.isValidHost('127.0.0.1:9999')).toBe(false);
     expect(auth.isValidHost(undefined)).toBe(false);
   });
 
   it('validates Origin header strictly', () => {
-    expect(auth.isValidOrigin('http://127.0.0.1:3456', true)).toBe(true);
-    expect(auth.isValidOrigin('http://localhost:3456', true)).toBe(true);
+    expect(auth.isValidOrigin('http://127.0.0.1:7777', true)).toBe(true);
+    expect(auth.isValidOrigin('http://localhost:7777', true)).toBe(true);
     expect(auth.isValidOrigin('https://evil.com', true)).toBe(false);
     expect(auth.isValidOrigin(undefined, true)).toBe(false);
   });
@@ -29,8 +29,8 @@ describe('AuthService', () => {
 });
 
 it('allows only the configured loopback Vite origin during development', () => {
-  const dev = new AuthService(3456, 'test', true);
-  const production = new AuthService(3456, 'test');
+  const dev = new AuthService(7777, 'test', true);
+  const production = new AuthService(7777, 'test');
   const origin = 'http://127.0.0.1:5173';
   expect(dev.isValidOrigin(origin, true)).toBe(true);
   expect(production.isValidOrigin(origin, true)).toBe(false);

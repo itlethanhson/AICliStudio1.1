@@ -55,6 +55,7 @@ import {
 import { appendStructuredChunk, appendUserPromptCard, type StructuredLogCard } from './utils/structuredLogParser';
 
 const CodeWorkspaceDrawer = lazy(() => import('./components/CodeWorkspaceDrawer'));
+const GuideModal = lazy(() => import('./components/GuideModal'));
 const CliSettingsModal = lazy(() => import('./components/CliSettingsModal').then(m => ({ default: m.CliSettingsModal })));
 const CheckpointTimelineModal = lazy(() => import('./components/CheckpointTimelineModal').then(m => ({ default: m.CheckpointTimelineModal })));
 const GitManagerModal = lazy(() => import('./components/GitManagerModal').then(m => ({ default: m.GitManagerModal })));
@@ -316,6 +317,7 @@ export function App() {
   const [checkpointRefreshKey, setCheckpointRefreshKey] = useState(0);
   const [serverStopped, setServerStopped] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [showCliSettings, setShowCliSettings] = useState(false);
   const [cliSettingsTab, setCliSettingsTab] = useState<'claude' | 'codex' | 'agy' | 'custom' | 'skills' | 'mcp' | `custom:${string}`>('claude');
   const [showSharedContext, setShowSharedContext] = useState(false);
@@ -1854,10 +1856,18 @@ export function App() {
         },
       },
       {
+        id: 'guide',
+        category: 'Tools',
+        label: 'Hướng dẫn sử dụng',
+        keywords: 'help huong dan cai dat login api key codex claude agy',
+        icon: <FileTextIcon size={13} />,
+        run: () => setShowGuide(true),
+      },
+      {
         id: 'modal-shared-context',
         category: 'Tools',
-        label: 'Mở Shared Context, Rules & Handoff',
-        keywords: 'shared context rules handoff memory',
+        label: 'Mở Shared Context, Rules, Handoff & Token Audit',
+        keywords: 'shared context rules handoff memory token audit',
         disabled: !workspacePath,
         icon: <ShieldIcon size={13} />,
         run: () => setShowSharedContext(true),
@@ -2118,6 +2128,12 @@ export function App() {
             <FolderIcon size={13} /> Dự án web
           </button>
 
+          <button className="btn btn-icon-mini" style={{ height: 30, width: 32 }}
+            onClick={() => setShowGuide(true)} aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" /><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h.01" />
+            </svg>
+          </button>
           <button
             className="btn btn-icon-mini"
             style={{ height: 30, width: 32, padding: 0 }}
@@ -3781,6 +3797,7 @@ export function App() {
           } : undefined}
           onClose={() => setShowWebProject(false)} />
       )}
+      {showGuide && <GuideModal onClose={() => setShowGuide(false)} />}
       {showSharedContext && workspacePath && (
         <SharedContextModal
           workspacePath={workspacePath}

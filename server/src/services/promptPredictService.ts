@@ -10,6 +10,7 @@ import {
 } from './modelProfileService.js';
 
 export interface PredictPromptOptions {
+  onAttempt?: () => void;
   prefixText: string;
   workspacePath?: string;
   cli?: string;
@@ -502,6 +503,7 @@ async function generatePrediction(options: PredictPromptOptions, deps: PredictPr
 
     try {
       const runner = deps.runAgyPrint ?? defaultRunAgyPrint;
+      options.onAttempt?.();
       const raw = await runner({ exe, model, prompt, cwd, signal: options.signal });
       if (options.signal?.aborted) return cancelled();
       const suggestion = cleanPredictedContinuation(prefixText, raw);
@@ -529,6 +531,7 @@ async function generatePrediction(options: PredictPromptOptions, deps: PredictPr
     const profile = (deps.resolveFallbackProfile ?? defaultResolveFallbackProfile)(options.cli);
     if (profile && profile.baseUrl && profile.model) {
       try {
+        options.onAttempt?.();
         const raw = await callFallbackProfileApi(
           profile,
           prompt,

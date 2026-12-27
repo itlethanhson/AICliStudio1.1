@@ -7,6 +7,7 @@ import {
   type SharedContextData,
 } from '../api';
 import { FileTextIcon, RefreshIcon, SendIcon, SparklesIcon, TrashIcon, XIcon } from './Icons';
+import { TokenAudit } from './TokenAudit';
 import { MarkdownPreview } from './MarkdownPreview';
 
 interface SharedContextModalProps {
@@ -29,7 +30,7 @@ export function SharedContextModal({
   onSendToTerminal,
   onClose,
 }: SharedContextModalProps) {
-  const [tab, setTab] = useState<'memory' | 'history' | 'rules' | 'handoff'>('memory');
+  const [tab, setTab] = useState<'memory' | 'history' | 'rules' | 'handoff' | 'audit'>('memory');
   const [projectCtx, setProjectCtx] = useState<ProjectContextData | null>(null);
   const [memoryDraft, setMemoryDraft] = useState('');
   const [selectedTranscript, setSelectedTranscript] = useState<{ id: string; text: string } | null>(null);
@@ -462,6 +463,7 @@ export function SharedContextModal({
           <button className={`btn btn-icon-mini ${tab === 'history' ? 'btn-primary' : ''}`} onClick={() => setTab('history')}>
             Lịch sử Phiên ({projectCtx?.history.length ?? 0})
           </button>
+          <button className={tab === 'audit' ? 'btn btn-icon-mini btn-primary' : 'btn btn-icon-mini'} onClick={() => setTab('audit')}>Token Audit</button>
           {sessionId && (
             <>
               <button className={`btn btn-icon-mini ${tab === 'rules' ? 'btn-primary' : ''}`} onClick={() => setTab('rules')}>
@@ -477,6 +479,7 @@ export function SharedContextModal({
         {err && <div style={{ fontSize: 12, color: '#fca5a5' }}>Lỗi: {err}</div>}
         {statusMsg && <div style={{ fontSize: 12, color: '#34d399' }}>{statusMsg}</div>}
 
+        {tab === 'audit' && <TokenAudit key={workspacePath} workspace={workspacePath} />}
         {tab === 'memory' && (
           <>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>

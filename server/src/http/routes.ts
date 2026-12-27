@@ -12,6 +12,7 @@ import type { PtySessionManager } from '../pty/PtySessionManager.js';
 import type { AuthService } from '../security/auth.js';
 import type { WorkspaceGuard } from '../security/workspaceGuard.js';
 import { isAllowedImageMime, saveFileAttachment, saveImageAttachment } from '../services/attachmentService.js';
+import { auditWorkspace, countPredict } from '../services/tokenAuditService.js';
 import { getCodexAccount, getCodexUsage } from '../services/codexUsageService.js';
 import { canResumeCodex, codexId, listCodexConversations } from '../services/codexConversationService.js';
 import { listClaudeConversations } from '../services/claudeConversationService.js';
@@ -403,6 +404,24 @@ export function createApiRouter(deps: {
       const { quota } = await getCodexAccount();
       res.json({ quota });
     } catch (err) { next(err); }
+  });
+
+  router.get('/token-audit', async (req, res, next) => {
+    const check = deps.guard.validateWorkspaceRoot(typeof req.query.workspace === 'string' ? req.query.workspace : '');
+    if (!check.ok) return void res.status(403).json({ error: check.reason });
+    try {
+      res.set('Cache-Control', 'no-store').json(await auditWorkspace(check.realPath));
+    } catch (err) { next(err); }
+  });
+
+  router.post('/token-audit/predict', (req, res) => {
+    const { workspace, event } = req.body ?? {};
+    const check = deps.guard.validateWorkspaceRoot(typeof workspace === 'string' ? workspace : '');
+    if (!check.ok) return void res.status(403).json({ error: check.reason });
+    if (event !== 'shown' && event !== 'cached' && event !== 'accepted')
+      return void res.status(400).json({ error: 'INVALID_EVENT' });
+    countPredict(check.realPath, event);
+    res.json({ ok: true });
   });
 
   router.get('/cli/codex/usage', async (req, res, next) => {
@@ -2277,6 +2296,7 @@ export function createApiRouter(deps: {
 
     try {
       const result = await predictPromptContinuation({
+        onAttempt: () => countPredict(safeWorkspace, 'attempts'),
         prefixText,
         workspacePath: safeWorkspace,
         cli: typeof body.cli === 'string' ? body.cli : undefined,

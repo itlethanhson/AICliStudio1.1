@@ -4,12 +4,37 @@
 
 ---
 
+## Hướng dẫn sử dụng
+
+Bấm **?** trên thanh công cụ hoặc nhấn **Ctrl+K** và tìm `huong dan`. Nội dung và ảnh có sẵn ngoại tuyến sau khi build.
+
+- [00 · Bắt đầu](./docs/huongdan/00_BAT_DAU.md)
+- [01 · Cài đặt trên Windows](./docs/huongdan/01_CAI_DAT_DU_AN.md)
+- [02 · Codex và ChatGPT](./docs/huongdan/02_CODEX.md)
+- [03 · Claude Code](./docs/huongdan/03_CLAUDE.md)
+- [04 · Agy và Google](./docs/huongdan/04_ANTIGRAVITY.md)
+- [05 · API và model](./docs/huongdan/05_API_VA_MODEL.md)
+- [06 · MCP và Skills](./docs/huongdan/06_MCP_VA_SKILLS.md)
+- [07 · Làm việc hằng ngày](./docs/huongdan/07_SU_DUNG_HANG_NGAY.md)
+- [08 · Kiểm tra và tiết kiệm token](./docs/huongdan/08_TOI_UU_TOKEN.md)
+- [09 · Sao lưu và chuyển máy](./docs/huongdan/09_SAO_LUU_VA_CHUYEN_MAY.md)
+- [10 · Xử lý lỗi](./docs/huongdan/10_XU_LY_LOI.md)
+
 ## Tiết kiệm token khi làm việc với AI
 
 - Bắt đầu bằng `AGENTS.md`. Claude đã nhập tệp này qua `CLAUDE.md`. Chỉ mở `.agents/context_handoff.md` để tiếp tục việc cũ. Dùng `rg` tra từng mục trong [bản lưu](docs/ai/history-2026-12-27.md) khi cần quyết định kỹ thuật trước đây.
 - Chạy `npm run check:ai` để build và chạy Vitest với tối đa 3 worker. Thêm `-- --e2e` để chạy cả Playwright sau khi hai bước đầu đạt. Kết quả gọn gồm trạng thái, số test và số dòng cảnh báo. Nếu lỗi, lệnh trả mã lỗi, trích tối đa 12 dòng mỗi bước và in đường dẫn log tạm. Dùng `npm run check:ai -- --logs` để giữ log cả khi thành công. Không gửi log chứa thông tin riêng tư vào AI.
 - **Prompt Predict** mặc định tắt. Khi bật, gõ tiếp ở cuối ô Composer rồi dừng 800 ms để nhận gợi ý. Rời ô hoặc ẩn trang sẽ hủy yêu cầu. Nhấn Tab nhận gợi ý, Studio chờ bạn nhập tiếp trước khi dự đoán lại. Các yêu cầu trùng nội dung và ngữ cảnh đang chạy dùng chung một lượt. Nhà cung cấp có thể đã tính phí trước khi nhận lệnh hủy.
 - Khi sửa lỗi, nêu mục tiêu, đường dẫn, cách tái hiện và đoạn lỗi chính. Dùng đường dẫn thay vì dán lại file có sẵn trong workspace. Trong bản nháp rà soát, chỉ chọn những đoạn cần gửi. Studio giữ nguyên prompt người dùng và không tự gọi `/compact`.
+
+### Token Audit
+
+Nhấn **Ctrl+K**, tìm **Token Audit**, chọn lệnh mở Shared Context rồi chọn tab **Token Audit**. Chọn 1, 7 hoặc 30 ngày và ngày kết thúc để đối chiếu với kỳ liền trước. Lọc theo CLI, model hoặc mã phiên rút gọn. Bảng nhóm theo phiên, ngày, CLI hoặc model. Nhấn **Làm mới** để đọc thêm dữ liệu.
+
+- Studio đọc JSONL cục bộ trong 60 ngày gần nhất của Codex (kể cả kho lưu trữ) và Claude cho đúng thư mục workspace, kể cả phiên chạy ngoài Studio. Lượt thiếu dữ liệu, phiên thiếu thư mục hoặc đổi workspace có thể không xuất hiện. Agy chưa có thống kê token. Input đã bao gồm đọc và ghi cache theo cách ghi của từng CLI. Không cộng cache lần nữa.
+- Trong một phiên, Studio so khớp nội dung lặp, nhận diện một số lệnh đọc tệp và cảnh báo kết quả từ 8.000 ký tự hoặc lượt tăng đồng thời 50% và 8.000 token input. Đoạn công cụ/ngữ cảnh dưới 80 ký tự bị bỏ qua. Ước tính chia số ký tự cho 4. CLI có thể rút gọn hoặc dùng cache, nên không thể suy ra hóa đơn hay mức tiết kiệm chính xác. Khi so sánh, chú ý số lượt và ngày hiện tại chưa kết thúc.
+- Predict đếm lượt gọi thử, hiển thị, cache và nhận bằng Tab trên toàn workspace từ khi cập nhật. Một gợi ý có thể qua nhiều lượt thử. Tắt lưu lịch sử của workspace để dừng Audit và các bộ đếm. Dữ liệu gốc do CLI quản lý độc lập.
+- SQLite tại `~/.aiclistudio/token-audit.sqlite` lưu bộ đếm, kích thước, loại sự kiện, model, thời gian và mã băm định danh. Không lưu thêm văn bản prompt hay kết quả công cụ. Đọc khi mở tab hoặc làm mới, không gọi AI. Dọn bộ đếm và cache của tệp không cập nhật trong 60 ngày khi mở cơ sở dữ liệu.
 
 ## Dự án web
 
@@ -32,7 +57,7 @@ Dự án được tổ chức theo mô hình **npm workspaces** gồm 3 package:
 | Thành phần | Công nghệ / Thư viện | Phiên bản / Ghi chú |
 | :--- | :--- | :--- |
 | **Runtime & Ngôn ngữ** | Node.js, TypeScript | `Node >= 22.0.0`, `TypeScript ^5.7.2` |
-| **Backend HTTP & WS** | Express, `ws` | `express ^4.21.2`, `ws ^8.18.0` (chỉ bind `127.0.0.1:3456`) |
+| **Backend HTTP & WS** | Express, `ws` | `express ^4.21.2`, `ws ^8.18.0` (chỉ bind `127.0.0.1:7777`) |
 | **Terminal & PTY** | `node-pty`, `@xterm/headless`, `@xterm/addon-serialize` | ConPTY trên Windows, lưu state màn hình VT trên server để replay khi reconnect |
 | **Frontend UI** | React, Vite | `react ^19.0.0`, `vite ^6.0.3` |
 | **Frontend Terminal** | `@xterm/xterm`, `addon-fit`, `addon-search`, `addon-web-links`, `addon-webgl` | `^5.5.0`, GPU WebGL renderer + fallback DOM, cuộn mượt & resize động |
@@ -163,7 +188,7 @@ AICliStudio/
 
 ### 3.6. Cài đặt API, Tài khoản Agy, Hạn mức & Test kết nối
 - Giao diện **CLI & API Settings** (`CliSettingsModal.tsx`):
-  - Cấu hình trực tiếp **Claude** (`~/.claude/settings.json`: Base URL, Auth Token, Model) và **Codex** (`~/.codex/auth.json`, `~/.codex/config.toml`: API Key, Model, Base URL).
+  - Cấu hình **Claude** (`~/.claude/settings.json`: Base URL, Auth Token, Model) và **Codex** (`~/.codex/config.toml`, model, provider, Base URL và tên biến môi trường).
   - Hiển thị **Tài khoản Agy (Google)** đang đăng nhập, chọn **Model Agy**, theo dõi **Hạn mức tuần/giờ & thời gian reset**.
   - Chọn **Codex CLI** hoặc **Claude CLI** để xem **Mức sử dụng tài khoản**. Bấm nhãn Usage trên thanh trạng thái để mở đúng tab. Mỗi kỳ 5 giờ và 7 ngày hiển thị phần trăm đã dùng, còn lại, thời gian đặt lại và cảnh báo từ 85%. Bảng tự làm mới mỗi phút khi trang hiển thị. Bấm **Làm mới** để kiểm tra ngay.
   - Codex đọc tài khoản và hạn mức ChatGPT qua [Codex App Server](https://developers.openai.com/codex/app-server/). Claude lấy hạn mức từ [status line](https://code.claude.com/docs/en/statusline) khi CLI cung cấp sau phản hồi trong phiên mở từ AICliStudio. Dự án có status line riêng được giữ nguyên. Khi hết kỳ hoặc thiếu dữ liệu, ứng dụng chờ số liệu mới.
@@ -192,7 +217,7 @@ AICliStudio/
 ## 4. Luồng xử lý cốt lõi (Processing Flows)
 
 ### 4.1. Luồng khởi động & Xác thực kết nối (Auth & WebSocket Ticket)
-Server chỉ lắng nghe tại `127.0.0.1:3456` và tạo Bearer Token ngẫu nhiên theo từng phiên chạy.
+Server chỉ lắng nghe tại `127.0.0.1:7777` và tạo Bearer Token ngẫu nhiên theo từng phiên chạy.
 
 ```mermaid
 sequenceDiagram
@@ -258,6 +283,8 @@ flowchart TD
 | **CLI & Settings** | `GET /api/cli/status`, `GET /api/cli/settings` | Kiểm tra CLI có sẵn và đọc cấu hình, bao gồm danh sách ID trong `codex.models` |
 | | `PUT /api/cli/settings/claude`, `PUT /api/cli/settings/codex` | Lưu cài đặt Claude / Codex |
 | | `GET /api/cli/{codex,claude}/quota` | Hạn mức tài khoản 5 giờ và 7 ngày |
+| | `GET /api/token-audit?workspace=...` | Báo cáo cục bộ 60 ngày của workspace |
+| | `POST /api/token-audit/predict` | Ghi bộ đếm workspace cho sự kiện shown, cached hoặc accepted |
 | | `GET /api/cli/{codex,claude}/usage` | Thông tin đăng nhập, hạn mức và token theo model hôm nay, 7 ngày qua. Dùng `?refresh=1` để đọc lại thông tin tài khoản |
 | | `GET /api/cli/claude/conversations?workspace=` | Danh sách phiên Claude Code đã lưu của workspace |
 | | `GET /api/cli/agy/account`, `/models`, `/conversations` | Lấy tài khoản, model/hạn mức & hội thoại Agy (lọc theo `?workspace=`) |
@@ -302,7 +329,7 @@ npm run build
 ### Chạy ứng dụng
 
 #### 1. Chế độ Production (khuyên dùng khi sử dụng hằng ngày)
-Phục vụ bản đã biên dịch (`client/dist` + `server/dist`) tại một cổng duy nhất **`http://127.0.0.1:3456`**:
+Phục vụ bản đã biên dịch (`client/dist` + `server/dist`) tại một cổng duy nhất **`http://127.0.0.1:7777`**:
 ```bash
 # Build lại toàn bộ (cần chạy lại mỗi khi pull code mới hoặc sửa code)
 npm run build
@@ -313,24 +340,24 @@ npm start
 
 #### 2. Chế độ Phát triển / Dev (hot-reload, không cần `npm run build`)
 Phù hợp khi sửa code hoặc test nhanh giao diện/API mới:
-1. **Tắt server production** đang giữ cổng `3456` nếu có (`Ctrl + C`).
+1. **Tắt server production** đang giữ cổng `7777` nếu có (`Ctrl + C`).
 2. *(Chỉ khi `shared/src` vừa có thay đổi mới sau khi `git pull`)* Build nhanh gói dùng chung:
    ```bash
    npm run build --workspace=shared
    ```
 3. Mở **2 terminal** chạy song song:
    ```bash
-   # Terminal 1: Backend (tsx watch src/index.ts — chạy cổng 3456)
+   # Terminal 1: Backend (tsx watch src/index.ts — chạy cổng 7777)
    npm run dev:server
 
-   # Terminal 2: Frontend Vite (HMR — chạy cổng 5173, tự proxy /api & /ws sang 127.0.0.1:3456)
+   # Terminal 2: Frontend Vite (HMR — chạy cổng 5173, tự proxy /api & /ws sang 127.0.0.1:7777)
    npm run dev:client
    ```
 4. Mở nguyên liên kết `Open URL` do `dev:server` in ra, dạng `http://127.0.0.1:5173/#token=<token>`. Nếu backend khởi động lại và đổi token, dùng liên kết mới. Giữ riêng token này.
 
 > **Chuyển qua lại nhanh:**
 > - **Production → Dev:** Dừng `npm start` (`Ctrl + C`) → chạy `npm run dev:server` + `npm run dev:client` → mở liên kết `Open URL` của backend dev.
-> - **Dev → Production:** Dừng 2 terminal dev (`Ctrl + C`) → chạy `npm run build && npm start` → mở `http://127.0.0.1:3456`.
+> - **Dev → Production:** Dừng 2 terminal dev (`Ctrl + C`) → chạy `npm run build && npm start` → mở `http://127.0.0.1:7777`.
 
 ### Chạy kiểm thử (Tests)
 ```bash
@@ -370,8 +397,8 @@ Khi chuyển sang máy tính khác (ví dụ máy ở nhà), thực hiện theo 
 
 ### Bước 2: Cài đặt các AI CLI
 - [ ] **Codex CLI:** `npm i -g @openai/codex` (kiểm tra `codex --version`).
-- [ ] **Claude Code CLI:** `npm i -g @anthropic-ai/claude-code` (kiểm tra `claude --version`).
-- [ ] **Antigravity CLI (`agy`):** Cài đặt Antigravity IDE / `agy.exe` (đảm bảo có tại `%LOCALAPPDATA%\agy\bin\agy.exe` hoặc trong `PATH`).
+- [ ] **Claude Code CLI:** `winget install Anthropic.ClaudeCode` (kiểm tra `claude --version`).
+- [ ] **Antigravity CLI (`agy`):** Cài [Antigravity CLI](https://antigravity.google/download/) (đảm bảo có tại `%LOCALAPPDATA%\agy\bin\agy.exe` hoặc trong `PATH`).
 
 ### Bước 3: Clone / Kéo code & Build
 ```bash
@@ -384,13 +411,13 @@ npm start
 *(Những lần sau chỉ cần `git pull --rebase --autostash origin main && npm install && npm run build && npm start`).*
 
 ### Bước 4: Kết nối Tài khoản & API Key (không nằm trong Git repo)
-Mở trình duyệt tại `http://127.0.0.1:3456` → vào **Setting API & Tài khoản CLI** (hoặc cấu hình trực tiếp các file bên dưới):
+Mở toàn bộ `Open URL` do server in ra → vào **Setting API & Tài khoản CLI** (hoặc cấu hình trực tiếp các file bên dưới):
 
 | Dịch vụ / CLI | Cách kết nối / Nơi nhập | File lưu trữ cục bộ trên máy |
 | :--- | :--- | :--- |
 | **Agy (Google Account)** | Đăng nhập/đăng xuất qua tab **Agy** (hoặc Antigravity IDE / `agy login`); lịch sử tài khoản hiển thị gọn quota **Gemini (Tuần & 5h)**, mục **Claude/GPT** thu gọn (click để xổ ra) | `~/.gemini/antigravity-cli/` & cache hạn mức `~/.aiclistudio/agy_accounts_cache.json` |
-| **Claude CLI** | Tab **Claude CLI**: nhập `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_API_KEY`, `Model` (hoặc chạy `claude login`) | `~/.claude/settings.json` |
-| **Codex CLI** | Tab **Codex CLI**: nhập `OPENAI_API_KEY` / `env_key`, `base_url`, `Model` (hoặc chạy `codex login`) | `~/.codex/auth.json`, `~/.codex/config.toml`, `~/.codex/.env` |
+| **Claude CLI** | Tab **Claude CLI**: nhập `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_API_KEY`, `Model` (hoặc chạy `claude auth login`) | `~/.claude/settings.json` |
+| **Codex CLI** | Chạy `codex login` hoặc dùng [khóa API qua stdin](./docs/huongdan/02_CODEX.md). Tab **Codex CLI** nhận tên biến môi trường, model và provider | `~/.codex/auth.json`, `~/.codex/config.toml`, `~/.codex/.env` |
 | **Custom CLI & Profiles** | Tab **+ Custom CLI & Models**: thêm endpoint/provider riêng nếu dùng | `~/.aiclistudio/custom_clis.json`, `~/.aiclistudio/model_profiles.json` |
 | **Telegram Bridge** *(tùy chọn)* | Nút **Telegram** trên Topbar: nhập `Bot Token` (`@BotFather`) & `Chat ID` | `~/.aiclistudio/telegram_bridge.json` |
 
@@ -403,7 +430,7 @@ Các cấu hình dưới đây lưu trong thư mục user (`%USERPROFILE%`) nên
 - **Hội thoại Agy đã ghim:** Dùng nút **Export Pinned** trong tab **Agy** ở máy cũ (xuất file `.aicli-conv.gz`) rồi **Import** ở máy mới.
 
 ### Biến môi trường tùy chọn của `AICliStudio`
-- `AICLI_PORT`: Đổi cổng chạy server (mặc định `3456`).
+- `AICLI_PORT`: Đổi cổng chạy server (mặc định `7777`). Trường `port` trong `~/.aiclistudio/config.json` không còn được dùng.
 - `AICLI_DATA_DIR`: Đổi thư mục lưu dữ liệu nội bộ (mặc định `~/.aiclistudio`).
 - `AICLI_NO_BROWSER=1`: Không tự mở trình duyệt khi khởi động server (hữu ích khi chạy qua tool nền như `LocalServerControl`).
 

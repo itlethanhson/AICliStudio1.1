@@ -1,0 +1,109 @@
+dialog.guide {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  color: var(--text-main);
+}
+dialog.guide:not([open]) {
+  display: none;
+}
+.guide .modal-card {
+  max-width: 1050px;
+  height: min(88dvh, 850px);
+}
+.guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.guide-grid {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 18px;
+  min-height: 0;
+  flex: 1;
+}
+.guide nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.guide nav .input {
+  width: 100%;
+}
+.guide-list,
+.guide article {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.guide-list button {
+  width: 100%;
+  text-align: left;
+  color: var(--text-main);
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  padding: 9px;
+}
+.guide-list button:hover {
+  background: var(--bg-hover);
+}
+.guide-list button[aria-current] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 3px 0 var(--accent);
+  font-weight: 600;
+}
+.guide article {
+  background: var(--bg-canvas);
+  border-radius: 8px;
+  padding: 0 16px;
+  overflow-wrap: anywhere;
+}
+.guide .md-preview {
+  min-height: auto;
+  max-height: none;
+  overflow: visible;
+  resize: none;
+  border: 0;
+  padding: 14px 0;
+}
+.guide figure {
+  margin: 0;
+}
+.guide img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  margin: auto;
+  border-radius: 8px;
+}
+.guide figcaption {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 6px;
+  text-align: center;
+}
+@media (max-width: 760px) {
+  .guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  .guide-list {
+    display: flex;
+    max-height: 95px;
+    flex-wrap: wrap;
+  }
+  .guide-list button {
+    width: auto;
+    padding: 7px;
+  }
+}

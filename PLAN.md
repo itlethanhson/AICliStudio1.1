@@ -109,7 +109,7 @@ AICliStudio/
 ```
 
 ### Vận hành, Cấu hình & Log
-* **Chạy local:** `npm run dev` (dev mode) hoặc `npm start` (build Vite + serve qua Express tại `http://127.0.0.1:3456`). Nếu port đã bị chiếm: báo lỗi rõ ràng (hoặc thử port kế tiếp nếu bật `autoPort`), không âm thầm bind chỗ khác. Chỉ cho phép **1 instance server** tại một thời điểm (lock file trong `~/.aiclistudio/run/`).
+* **Chạy local:** `npm run dev` (dev mode) hoặc `npm start` (build Vite + serve qua Express tại `http://127.0.0.1:7777`). Nếu port đã bị chiếm: báo lỗi rõ ràng (hoặc thử port kế tiếp nếu bật `autoPort`), không âm thầm bind chỗ khác. Chỉ cho phép **1 instance server** tại một thời điểm (lock file trong `~/.aiclistudio/run/`).
 * **Cấu hình:** Lưu tại `~/.aiclistudio/config.json` (danh sách workspace gần đây, CLI paths, timeout, `allowedRoots`, danh sách env pass-through). Không lưu API key/secret của CLI.
 * **Log:** Ghi tại `~/.aiclistudio/logs/server.log` với log rotation, định dạng có cấu trúc. **Tự động che** mọi biến môi trường/giá trị nhạy cảm (`*KEY*`, `*TOKEN*`, `*SECRET*`, `*PASSWORD*`) trước khi ghi. **Dữ liệu vào/ra của PTY tuyệt đối không được ghi log.**
 

@@ -190,7 +190,7 @@ export function MarkdownPreview({
       const key = `h-${blocks.length}`;
       const cls = `md-h${level}`;
       blocks.push(
-        <div key={key} className={cls} data-line={startLine}>
+        <div key={key} className={cls} role="heading" aria-level={level} data-line={startLine}>
           {renderInline(headingText, key)}
         </div>
       );

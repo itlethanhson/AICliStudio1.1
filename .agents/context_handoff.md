@@ -1,6 +1,6 @@
 # AICliStudio · 27/12/2026
 
-Đã rút gọn hướng dẫn, log và Prompt Predict. npm run check:ai -- --e2e đạt build, 224 Vitest, 28 Playwright. Predict dùng mô phỏng.
+Hướng dẫn nằm ở docs/huongdan (11 chương, 5 ảnh), mở bằng ? hoặc Ctrl+K. Token Audit có trong Shared Context (Ctrl+K), đọc JSONL Codex/Claude theo workspace, so sánh 1/7/30 ngày, SQLite riêng. Predict đếm từ khi cập nhật. Cổng mặc định và proxy chuyển sang 7777. Kiểm thử bằng npm run check:ai -- --e2e.
 
 Đã xong Đợt 1, 2.1 phiếu yêu cầu, 2.2 so sánh tệp. Host/Gmail chỉ đọc. Đã thử FTP loopback và Google mô phỏng, chưa xác minh hosting hay OAuth thực.
 

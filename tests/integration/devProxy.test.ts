@@ -30,7 +30,7 @@ it('proxies HTTP and one-time WebSocket tickets while preserving Origin', async 
   // Use the application's proxy options with ephemeral ports for parallel test runs.
   const proxy = Object.fromEntries(Object.entries(config.server!.proxy!).map(([route, value]) => {
     const options = typeof value === 'string' ? { target: value } : value;
-    return [route, { ...options, target: String(options.target).replace(':3456', ':' + port) }];
+    return [route, { ...options, target: String(options.target).replace(':7777', ':' + port) }];
   }));
   const vite = await createServer({
     configFile: false, logLevel: 'silent', appType: 'custom',

@@ -112,17 +112,18 @@ export function getClaudeQuota(now = Date.now()): CliQuotaWindow[] {
   return quota;
 }
 
-async function readUsageEntries(file: string): Promise<UsageEntry[]> {
+export async function readUsageEntries(file: string, observe?: (row: any) => boolean): Promise<UsageEntry[]> {
   const byId = new Map<string, UsageEntry>();
   const lines = readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity });
   for await (const line of lines) {
-    if (!line.includes('"usage"')) continue;
+    if (!observe && !line.includes('"usage"')) continue;
     let row: any;
     try {
       row = JSON.parse(line);
     } catch {
       continue; // The last line can be half written while Claude is running.
     }
+    if (observe && !observe(row)) break;
     const usage = row.message?.usage;
     const id = row.message?.id;
     const ts = Date.parse(row.timestamp);

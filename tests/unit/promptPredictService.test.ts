@@ -24,13 +24,17 @@ describe('promptPredictService', () => {
         return 'trong server.';
       },
     };
-    const a = predictPromptContinuation({ ...options, signal: first.signal }, deps);
-    const b = predictPromptContinuation(options, deps);
+    let attempts = 0;
+    const onAttempt = () => { attempts++; };
+    const a = predictPromptContinuation({ ...options, onAttempt, signal: first.signal }, deps);
+    const b = predictPromptContinuation({ ...options, onAttempt }, deps);
     const c = predictPromptContinuation({ ...options, workspacePath: 'repo-b' }, deps);
     first.abort();
     expect((await a).error).toBe('ABORTED');
     expect((await b).suggestion).toBe('trong server.');
     expect((await c).suggestion).toBe('trong server.');
+    await predictPromptContinuation({ ...options, onAttempt }, deps);
+    expect(attempts).toBe(1);
     expect(signals).toHaveLength(2);
     expect(signals.every(s => !s.aborted)).toBe(true);
   });

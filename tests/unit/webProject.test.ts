@@ -222,7 +222,7 @@ describe('Gmail', () => {
     const file = path.join(dir, 'gmail-client.json');
     fs.writeFileSync(file, JSON.stringify({ installed: { client_id: 'test.apps.googleusercontent.com', client_secret: 'secret' } }));
     const service = new GmailService(file);
-    const url = new URL((await service.connect(3456)).url);
+    const url = new URL((await service.connect(7777)).url);
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.href).not.toContain('secret');
     const scope = 'https://www.googleapis.com/auth/gmail.readonly';
@@ -253,7 +253,7 @@ describe('Gmail', () => {
     service.disconnect();
     await expect(service.read('ab', item.account)).rejects.toThrow();
     expect(fetcher).toHaveBeenCalledTimes(6);
-    const next = new URL((await service.connect(3456)).url);
+    const next = new URL((await service.connect(7777)).url);
     fetcher.mockResolvedValueOnce(Response.json({ access_token: 'next', scope, expires_in: 3600 }))
       .mockResolvedValueOnce(Response.json({ emailAddress: 'other@example.org' }));
     await service.finish(next.searchParams.get('state')!, 'code');

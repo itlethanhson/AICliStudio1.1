@@ -103,15 +103,16 @@ export async function getCodexAccount(refresh = false): Promise<Snapshot> {
   return pending;
 }
 
-async function readCodexEntries(file: string): Promise<UsageEntry[]> {
+export async function readCodexEntries(file: string, observe?: (row: any) => boolean): Promise<UsageEntry[]> {
   const entries = new Map<string, UsageEntry>();
   let model = 'unknown';
   let turn = '';
   const lines = readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity });
   for await (const line of lines) {
-    if (!line.includes('"turn_context"') && !line.includes('"token_count"')) continue;
+    if (!observe && !line.includes('"turn_context"') && !line.includes('"token_count"')) continue;
     let row;
     try { row = JSON.parse(line); } catch { continue; }
+    if (observe && !observe(row)) break;
     const p = row?.payload;
     if (row?.type === 'turn_context') {
       model = typeof p?.model === 'string' ? p.model : 'unknown';
